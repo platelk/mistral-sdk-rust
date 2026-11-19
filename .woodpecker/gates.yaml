@@ -1,0 +1,29 @@
+# gates — platelk/mistral-sdk-rust's merge gate on the homelab Woodpecker.
+# Runs on pushes to main, pull requests and manual starts; reports the GitHub
+# commit status mistral-sdk-rust/gates (the branch ruleset requires it).
+# No services: the SDK's tests use in-memory fakes and a local stub HTTP
+# server, never the real Mistral API.
+when:
+  - event: push
+    branch: main
+  - event: pull_request
+  - event: manual
+
+clone:
+  - name: clone
+    image: docker.io/woodpeckerci/plugin-git:2.10.1
+    settings:
+      partial: false
+      depth: 1
+
+steps:
+  - name: gates
+    image: docker.io/library/rust:1.97.1-bookworm
+    environment:
+      CARGO_BUILD_JOBS: "4"
+      CARGO_TERM_COLOR: always
+    commands:
+      - rustup component add rustfmt clippy
+      - cargo fmt --all -- --check
+      - cargo clippy --workspace --all-targets -- -D warnings
+      - cargo test --workspace
