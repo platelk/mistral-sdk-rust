@@ -392,3 +392,14 @@ These override the sections they name.
     5xx returns `Error::Ambiguous{source}` (the outcome may have committed);
     `is_transient()` is false for it. Quota: the SDK enforces no account-wide
     quota; one `Admission` per `Client` is the only local limit, documented.
+
+## 16. Answered questions (binding)
+
+- crate-names-publish (answer A): crates keep the `mistral-*` names with
+  `publish = false`; consumers use a git dependency pinned to a tag. The repo
+  stays at platelk/mistral-sdk-rust (it may move to the mistralai org later);
+  nothing is published to crates.io.
+- versioning (answer A): per-crate tags `<crate>-vX.Y.Z` (e.g.
+  `mistral-api-v0.1.0`) under 0.x semver. The hm-llm-swap and
+  hm-workflows-swap units pin `tag = "mistral-api-v0.x.y"` /
+  `tag = "mistral-workflows-v0.x.y"` in hivemind-v2's Cargo.toml.
