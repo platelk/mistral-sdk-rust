@@ -99,3 +99,36 @@ doc differ, this file wins.
   timeout. Socket readiness on loopback is polled before each advance.
 - Endpoint accessors (`Client::chat()` etc.) must not exist yet; the check
   greps for them.
+
+## Answers to spec-review-contract-r3
+
+- g-interfaces-1 (422 window): a 422 body of at most 65,536 bytes is parsed;
+  the client reads at most 65,537 bytes, and a 65,537th byte means "longer",
+  giving `Api{status:422, body}` without parsing. Exactly 65,536 bytes parses.
+- g-steps-1: `Reply::close()` and `Reply::stall` need no disconnect
+  observation API; tests assert only on what the client returns. There is no
+  fail-after-2xx reply beyond `stall` (idle timeout) and `chunks`.
+- g-steps-2: HTTP-date `Retry-After` is unit-tested on the pure `delay()`
+  function with an injected `now`; no integration test uses an HTTP date.
+- g-interfaces-2: an Unsafe request whose 2xx body read fails (transport or
+  timeout) is `Ambiguous{source}`; a Safe one is retried like a transport error.
+- g-interfaces-3: caller headers are appended in order (duplicates kept);
+  `authorization`, `user-agent`, `content-type`, `content-length`, `host`
+  (any case) are reserved: `InvalidConfig{field:"headers"}` before any I/O.
+- g-interfaces-4: response header values that are not visible ASCII are
+  stored lossy UTF-8; duplicates kept in arrival order; names lowercased in
+  both `RawResponse` and `RawStream`.
+- g-interfaces-5: an invalid `MultipartSpec::mime` is
+  `InvalidConfig{field:"mime"}` at `send`, before any I/O.
+- g-interfaces-6: `Admission::new(n)` with `n` above `tokio::sync::Semaphore::MAX_PERMITS`
+  is `InvalidConfig{field:"admission"}` at `build()`; zero likewise.
+- g-interfaces-7: `Error` Display strings are the worker's choice, lowercase,
+  no trailing period, and must never contain the API key; only
+  `MissingApiKey` is pinned: `MISTRAL_API_KEY is not set`.
+- g-check-1..6: accepted as residual check gaps; the validator-free land
+  relies on the listed tests plus code review at land. Workers write
+  `src/transport.rs` and `crates/mistral-test-support/src/stub.rs`, add a
+  unit test for the backoff lower bound (`delay >= 0`, `<= cap`), the
+  incremental read (a 2xx body over `max_body_bytes` errors without buffering
+  past cap+1 bytes), a stalled-after-status test, and log every collected
+  rate-limit header, not one. Unused `Error` variants are allowed.
