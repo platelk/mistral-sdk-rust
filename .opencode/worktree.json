@@ -1,0 +1,6 @@
+{
+  "base": "main",
+  "verify": "cargo fmt --all -- --check",
+  "protect": ["checks/"],
+  "drop": ["checks/"]
+}
