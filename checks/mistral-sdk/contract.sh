@@ -12,5 +12,5 @@ cargo test -p mistral-api -p mistral-test-support
 cargo clippy -p mistral-api -p mistral-test-support --all-targets -- -D warnings
 RUSTDOCFLAGS="-D missing_docs" cargo doc -p mistral-api -p mistral-test-support --no-deps
 # no Hivemind types or names, no real sleeps
-! grep -rnE 'hm_|HM_[A-Z]|[Hh]ivemind' crates/mistral-api/src crates/mistral-test-support/src
-! grep -rnE 'std::thread::sleep' crates/mistral-api crates/mistral-test-support
+if grep -rnE 'hm_|HM_[A-Z]|[Hh]ivemind' crates/mistral-api/src crates/mistral-test-support/src; then echo 'Hivemind name found'; exit 1; fi
+if grep -rnE 'std::thread::sleep' crates/mistral-api crates/mistral-test-support; then echo 'real sleep found'; exit 1; fi
