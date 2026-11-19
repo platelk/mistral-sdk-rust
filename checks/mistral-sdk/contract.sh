@@ -3,8 +3,14 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 test -f crates/mistral-test-support/Cargo.toml
+mkdir -p crates/mistral-api/tests
 cp checks/mistral-sdk/contract/contract.rs crates/mistral-api/tests/contract.rs
+trap 'rm -f crates/mistral-api/tests/contract.rs' EXIT
+cargo fmt -p mistral-api -p mistral-test-support -- --check
 cargo test -p mistral-api --test contract
 cargo test -p mistral-api -p mistral-test-support
 cargo clippy -p mistral-api -p mistral-test-support --all-targets -- -D warnings
-cargo doc -p mistral-api --no-deps
+RUSTDOCFLAGS="-D missing_docs" cargo doc -p mistral-api -p mistral-test-support --no-deps
+# no Hivemind types or names, no real sleeps
+! grep -rnE 'hm_|HM_[A-Z]|[Hh]ivemind' crates/mistral-api/src crates/mistral-test-support/src
+! grep -rnE 'std::thread::sleep' crates/mistral-api crates/mistral-test-support
