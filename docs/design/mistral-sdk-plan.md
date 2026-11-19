@@ -1,6 +1,6 @@
 # mistral-sdk-rust: design note and plan
 
-Status: draft r3 (plan `mistral-sdk`, id b18e716e). Owner: Kevin. Lead: team mistral-sdk.
+Status: draft r3 + post-cap fixes (§15) (plan `mistral-sdk`, id b18e716e). Owner: Kevin. Lead: team mistral-sdk.
 This document states decisions; where review history matters it is in the
 plan notes `design-review-r1`, `design-review-r2`.
 
@@ -330,3 +330,65 @@ conflicts beyond a trivial merge the lead resolves). Each wave ends with
 `mistral-*` with `publish = false`; MIT OR Apache-2.0; per-crate tags
 `mistral-api-vX.Y.Z` under 0.x. Only the release tag, and so the two
 hivemind-v2 swaps, wait on them.
+
+## 15. Post-cap fixes (after design-review-r3; no further review round allowed)
+
+These override the sections they name.
+
+1. **Release cycle (r3 blockers release-cycle, workflow-release-cycle).**
+   §2 item 5's pairing rule is withdrawn. Order: `workflows` lands in this
+   repo; the lead cuts the tag for it (scheme per question `versioning`);
+   `hm-workflows-swap` then pins that tag. Until the swap lands, hivemind-v2
+   keeps its copy (temporary duplication, accepted). Waves: workflows wave 2,
+   tag, hm-workflows-swap wave 3. The same order holds for mistral-api and
+   `hm-llm-swap`.
+2. **Endpoint contracts (r3 blocker endpoint-contracts).** Exact Rust
+   signatures and field lists are fixed per unit in its spec (8-section
+   brief), from the Python model files in §4, and pinned by the fixtures the
+   lead commits with the unit's check under `checks/mistral-sdk/<unit>/`
+   (the lead writes the fixtures, so they are independent of the worker).
+3. **Strict-wire compatibility (r3 blocker strict-wire-compatibility, majors
+   chat-compatibility).** Response types are lenient: every response field is
+   `Option` except none — a missing field never fails decoding; `Usage`
+   fields deserialize leniently (wrong type, negative or null -> `None`).
+   `Chat::create_value(request) -> serde_json::Value` returns the raw
+   envelope, and `chat::content_text(&Value)` is hm-llm's rule verbatim.
+   `hm-llm-swap` uses `create_value` and keeps its own `usage_of` and
+   choice/shape handling, so its decoding is byte-for-byte today's.
+4. **Embedding compatibility (majors embedding-*).** `embed_all` takes
+   `&RequestOptions` (timeout, max_retries, admit). `hm-llm-swap` keeps its
+   own dimension check and `InvalidEmbedding` mapping after the SDK's
+   index/count checks, which run in hm-llm's order (count, then index).
+5. **Retry-After in errors (major retry-after).** `RateLimited.retry_after`
+   is the uncapped wait (hm-llm's `retry_after_wait`); only the sleep is
+   capped at 30 s.
+6. **Body bounds (major response-memory-bounds).** The cap is enforced while
+   reading (chunked read stops at the limit), for 2xx and error bodies alike;
+   error bodies stop at 512 bytes.
+7. **URL construction (majors url-construction, origin-path-safety).** The
+   final URL is `Url::parse(base_url)?.join` of the path with each path
+   segment percent-encoded by the endpoint code; after joining, scheme, host
+   and port must equal the base's, else `InvalidConfig{field:"path"}`.
+8. **Plaintext credentials (major plaintext-credentials).** `http://` base
+   URLs are accepted only for loopback hosts (127.0.0.1, ::1, localhost)
+   unless `ClientBuilder::allow_insecure_http(true)`. hm-llm sets that flag
+   to keep its current rule. Workflows plaintext Temporal follows whoami as
+   today, logged at WARN.
+9. **Workflows compatibility (majors workflow-*).** `mistral-workflows`
+   keeps `BootConfig`'s field types as they are at 835c778 (`String` key
+   wrapped in a redacting newtype only in `Debug`); `ipv4_first` defaults to
+   false and hm-workflows sets it true in the swap; `shutdown` docs state
+   exactly what it does at 835c778 (detach), no new guarantee claimed.
+10. **SSE (majors sse-reuse, sse-loss-and-chunk-tests, streaming-contract).**
+    Frames follow the SSE spec: lines accumulate until a blank line; multiple
+    `data:` lines join with `\n`. A malformed frame yields
+    `Err(Error::Stream)` as a stream item (not silently skipped) and the
+    stream continues; the caller decides. Parser tests feed every partition
+    of a fixture byte sequence (all split points), not socket writes. The
+    `sse-stream` / `eventsource-stream` crates were weighed: a 60-line parser
+    with partition tests is preferred over a dependency for v0.
+11. **Unsafe retries and quota (majors ambiguous-mutation-retries,
+    retry-quota-economics).** An `Unsafe` request that fails with timeout or
+    5xx returns `Error::Ambiguous{source}` (the outcome may have committed);
+    `is_transient()` is false for it. Quota: the SDK enforces no account-wide
+    quota; one `Admission` per `Client` is the only local limit, documented.
