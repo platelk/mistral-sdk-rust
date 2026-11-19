@@ -14,3 +14,4 @@ RUSTDOCFLAGS="-D missing_docs" cargo doc -p mistral-api -p mistral-test-support 
 # no Hivemind types or names, no real sleeps
 if grep -rnE 'hm_|HM_[A-Z]|[Hh]ivemind' crates/mistral-api/src crates/mistral-test-support/src; then echo 'Hivemind name found'; exit 1; fi
 if grep -rnE 'std::thread::sleep' crates/mistral-api crates/mistral-test-support; then echo 'real sleep found'; exit 1; fi
+if grep -rnE 'fn (chat|embeddings|ocr|files|models)\(' crates/mistral-api/src; then echo 'endpoint accessor added too early'; exit 1; fi

@@ -395,16 +395,18 @@ async fn from_lookup_requires_a_non_empty_key() {
     assert_eq!(c.base_url(), "https://api.mistral.ai");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn admission_is_shared_by_clones_and_caps_in_flight() {
+    // Each reply is answered after 1 s of (paused, auto-advanced) time; the
+    // client timeout is 1 h so the only timers that fire are the stub's.
     let stub = StubServer::start(vec![
-        Reply::json(200, json!({})),
-        Reply::json(200, json!({})),
-        Reply::json(200, json!({})),
+        Reply::json(200, json!({})).with_delay(Duration::from_secs(1)),
+        Reply::json(200, json!({})).with_delay(Duration::from_secs(1)),
     ])
     .await;
     let c = Client::builder(ApiKey::new("k".to_owned()))
         .base_url(stub.base_url())
+        .timeout(Duration::from_secs(3600))
         .admission(mistral_api::Admission::new(1, 1000).unwrap())
         .build()
         .unwrap();
@@ -413,6 +415,7 @@ async fn admission_is_shared_by_clones_and_caps_in_flight() {
         admit: true,
         ..RequestOptions::default()
     };
+    let start = tokio::time::Instant::now();
     let (a, b) = tokio::join!(
         c.send(RawRequest::get("/v1/a"), &admit),
         c2.send(RawRequest::get("/v1/b"), &admit)
@@ -420,6 +423,56 @@ async fn admission_is_shared_by_clones_and_caps_in_flight() {
     a.unwrap();
     b.unwrap();
     assert_eq!(stub.max_concurrent(), 1, "one permit shared by both clones");
+    assert!(
+        start.elapsed() >= Duration::from_secs(2),
+        "second request waited for the first"
+    );
+}
+
+#[tokio::test]
+async fn multipart_upload_sends_the_file_bytes_and_fields() {
+    let stub = StubServer::start(vec![Reply::json(200, json!({"id": "f1"}))]).await;
+    let spec = mistral_api::MultipartSpec {
+        fields: vec![("purpose".to_owned(), "ocr".to_owned())],
+        file_field: "file".to_owned(),
+        file_name: "a.bin".to_owned(),
+        bytes: bytes::Bytes::from_static(&[0, 159, 146, 150]),
+        mime: Some("application/octet-stream".to_owned()),
+    };
+    client(&stub.base_url(), 0)
+        .send(
+            RawRequest::post_multipart("/v1/files", spec),
+            &RequestOptions::default(),
+        )
+        .await
+        .unwrap();
+    let req = &stub.requests()[0];
+    assert!(
+        req.header("content-type")
+            .unwrap()
+            .starts_with("multipart/form-data; boundary=")
+    );
+    let raw = &req.body_raw;
+    assert!(
+        raw.windows(4).any(|w| w == [0, 159, 146, 150]),
+        "binary bytes kept"
+    );
+    let text = req.body_text();
+    assert!(text.contains("name=\"purpose\""));
+    assert!(text.contains("filename=\"a.bin\""));
+}
+
+#[tokio::test]
+async fn unscripted_requests_get_500() {
+    let stub = StubServer::start(vec![]).await;
+    let err = client(&stub.base_url(), 0)
+        .send(RawRequest::get("/v1/models"), &RequestOptions::default())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, Error::Api { status: 500, ref body } if body == "unscripted"),
+        "{err:?}"
+    );
 }
 
 #[tokio::test]

@@ -68,3 +68,34 @@ doc differ, this file wins.
   requests that were in flight at once (accepted, not yet answered).
 - mistral-api dev-dependencies include `futures-util 0.3` (the check uses
   `StreamExt`) and `serde` derive.
+
+## Answers to spec-review-contract-r2
+
+- Public items also required (design §5.1): `RawBody { Empty, Json(Value), Multipart(MultipartSpec) }`,
+  `MultipartSpec { fields: Vec<(String,String)>, file_field: String, file_name: String, bytes: bytes::Bytes, mime: Option<String> }`
+  (all pub; the reqwest Form is rebuilt from it on every attempt),
+  `RawRequest::post_multipart(path, MultipartSpec)` (Unsafe). mistral-api
+  dev-dependency `bytes 1` is used by the check.
+- `ApiKey::expose(&self) -> &str`.
+- `Nullable::Absent` serialised on its own (not skipped) is `null`.
+- Invalid header bytes: API key or user agent -> `InvalidConfig{field:"api_key"}` /
+  `{field:"user_agent"}` at `build()`; caller header name or value ->
+  `InvalidConfig{field:"headers"}` at `send`/`stream`, before any I/O.
+- `StreamOptions::max_retries` and `RequestOptions::max_retries` above 10 ->
+  `InvalidConfig{field:"max_retries"}` at call time; a zero
+  `RequestOptions::timeout` -> `InvalidConfig{field:"timeout"}`.
+- After a 2xx status, a stream transport failure yields one
+  `Err(Error::Transport{..})` item (an idle gap: `Err(Error::Timeout)`), then
+  the stream ends. Never retried.
+- `max_body_bytes` applies to 2xx bodies only. Error bodies are read up to
+  64 KiB (422 parse window) and stored lossy-truncated to 512 bytes; reading
+  stops at 64 KiB in every case.
+- `Reply::with_delay(Duration) -> Self`: the stub waits that long
+  (tokio::time::sleep, so paused time applies) before answering.
+- Paused-time tests: in a `start_paused` test every timer that must NOT fire
+  is set far beyond the ones that must (client timeout 1 h in the admission
+  test). Tokio auto-advance jumps to the earliest pending timer only when
+  the runtime is idle, so it cannot skip past a stub delay to a later client
+  timeout. Socket readiness on loopback is polled before each advance.
+- Endpoint accessors (`Client::chat()` etc.) must not exist yet; the check
+  greps for them.
