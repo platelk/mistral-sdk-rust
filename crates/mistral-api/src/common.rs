@@ -2,6 +2,7 @@
 //! key, the raw request/response envelopes, the options, and the lenient
 //! response helpers (`Usage`, `ValidationDetail`, `LocPart`).
 
+use std::fmt::Write as _;
 use std::future::Future;
 use std::time::Duration;
 
@@ -393,25 +394,50 @@ pub(crate) fn valid_mime(mime: &str) -> bool {
     parts.next().is_none() && token(typ) && token(sub)
 }
 
-/// Builds the reqwest multipart form from the spec (called per attempt).
-pub(crate) fn multipart_form(spec: &MultipartSpec) -> Result<reqwest::multipart::Form, Error> {
+/// Encodes a multipart/form-data body with the given `boundary`, returning
+/// the body bytes and the `content-type` header value. The boundary is drawn
+/// once per call, so every attempt of a retried request resends identical
+/// bytes.
+pub(crate) fn multipart_body(
+    spec: &MultipartSpec,
+    boundary: &str,
+) -> Result<(Bytes, String), Error> {
     if let Some(mime) = &spec.mime
         && !valid_mime(mime)
     {
         return Err(Error::InvalidConfig { field: "mime" });
     }
-    let mut form = reqwest::multipart::Form::new();
+    let mut body = Vec::new();
     for (name, value) in &spec.fields {
-        form = form.text(name.clone(), value.clone());
+        body.extend_from_slice(
+            format!("--{boundary}\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n")
+                .as_bytes(),
+        );
+        body.extend_from_slice(value.as_bytes());
+        body.extend_from_slice(b"\r\n");
     }
-    let mut part = reqwest::multipart::Part::stream(reqwest::Body::from(spec.bytes.clone()))
-        .file_name(spec.file_name.clone());
+    let mut head = format!(
+        "--{boundary}\r\ncontent-disposition: form-data; name=\"{}\"; filename=\"{}\"\r\n",
+        spec.file_field, spec.file_name
+    );
     if let Some(mime) = &spec.mime {
-        part = part
-            .mime_str(mime)
-            .map_err(|_| Error::InvalidConfig { field: "mime" })?;
+        let _ = write!(head, "content-type: {mime}\r\n");
     }
-    Ok(form.part(spec.file_field.clone(), part))
+    head.push_str("\r\n");
+    body.extend_from_slice(head.as_bytes());
+    body.extend_from_slice(&spec.bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let content_type = format!("multipart/form-data; boundary={boundary}");
+    Ok((Bytes::from(body), content_type))
+}
+
+/// Draws a random multipart boundary (64 hex chars, like reqwest's).
+pub(crate) fn gen_boundary() -> String {
+    let a = fastrand::u64(..);
+    let b = fastrand::u64(..);
+    let c = fastrand::u64(..);
+    let d = fastrand::u64(..);
+    format!("{a:016x}-{b:016x}-{c:016x}-{d:016x}")
 }
 
 /// A source of body chunks, so the capped readers stay testable without a

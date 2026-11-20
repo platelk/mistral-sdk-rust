@@ -67,6 +67,16 @@ impl RawStream {
     }
 }
 
+impl std::fmt::Debug for RawStream {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RawStream")
+            .field("status", &self.status)
+            .field("headers", &self.headers)
+            .field("idle", &self.idle)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Stream for RawStream {
     type Item = Result<Bytes, Error>;
 

@@ -223,6 +223,17 @@ impl StubServer {
         let requests: Arc<Mutex<Vec<Recorded>>> = Arc::new(Mutex::new(Vec::new()));
         let in_flight = Arc::new(AtomicUsize::new(0));
         let max_concurrent = Arc::new(AtomicUsize::new(0));
+        // A 1 ms heartbeat timer: with paused test time, tokio auto-advances
+        // the clock to the earliest pending timer whenever the runtime is
+        // idle, so a long client timer (e.g. a 3600 s timeout) could win that
+        // race and fire before this stub's own short delay timers are
+        // registered. A timer at most 1 ms away always existing caps every
+        // auto-advance at 1 ms, which keeps paused-time tests deterministic.
+        tokio::spawn(async {
+            loop {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        });
         let shared = Arc::clone(&requests);
         let flight = Arc::clone(&in_flight);
         let max = Arc::clone(&max_concurrent);

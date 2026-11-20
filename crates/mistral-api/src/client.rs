@@ -5,14 +5,14 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use reqwest::header::{AUTHORIZATION, HeaderValue, RETRY_AFTER, USER_AGENT};
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue, RETRY_AFTER, USER_AGENT};
 use url::Url;
 
 use crate::admission::Admission;
 use crate::common::{
     ApiKey, BodyRead, Idempotency, RawBody, RawRequest, RawResponse, RequestOptions, RespChunks,
-    RetryPolicy, StreamOptions, ValidationBody, multipart_form, rate_limit_headers, read_capped,
-    read_up_to, response_headers, valid_mime, validate_headers,
+    RetryPolicy, StreamOptions, ValidationBody, gen_boundary, multipart_body, rate_limit_headers,
+    read_capped, read_up_to, response_headers, validate_headers,
 };
 use crate::error::{Error, lossy_body};
 use crate::retry::{self, RetryKind, Retryable};
@@ -227,17 +227,21 @@ impl Client {
             }
         }
         let headers = validate_headers(&req.headers)?;
-        if let RawBody::Multipart(spec) = &req.body
-            && let Some(mime) = &spec.mime
-            && !valid_mime(mime)
-        {
-            return Err(Error::InvalidConfig { field: "mime" });
-        }
+        // A multipart body is encoded once per call (stable boundary), so a
+        // retried attempt resends identical bytes.
+        let multipart = match &req.body {
+            RawBody::Multipart(spec) => {
+                let (bytes, content_type) = multipart_body(spec, &gen_boundary())?;
+                Some((bytes, content_type))
+            }
+            _ => None,
+        };
         Ok(Prepared {
             url,
             headers,
             method: req.method.clone(),
             body: req.body.clone(),
+            multipart,
             idempotency: req.idempotency,
         })
     }
@@ -499,6 +503,9 @@ struct Prepared {
     headers: Vec<(reqwest::header::HeaderName, reqwest::header::HeaderValue)>,
     method: reqwest::Method,
     body: RawBody,
+    /// The pre-encoded multipart body and its content-type, when the body is
+    /// a multipart upload.
+    multipart: Option<(bytes::Bytes, String)>,
     idempotency: Idempotency,
 }
 
@@ -524,7 +531,15 @@ impl Prepared {
         builder = match &self.body {
             RawBody::Empty => builder,
             RawBody::Json(value) => builder.json(value),
-            RawBody::Multipart(spec) => builder.multipart(multipart_form(spec)?),
+            RawBody::Multipart(_) => {
+                let (bytes, content_type) = self
+                    .multipart
+                    .as_ref()
+                    .ok_or_else(|| Error::InvalidConfig { field: "mime" })?;
+                builder
+                    .header(CONTENT_TYPE, content_type.clone())
+                    .body(bytes.clone())
+            }
         };
         Ok(builder)
     }

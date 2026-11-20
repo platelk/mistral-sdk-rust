@@ -7,8 +7,23 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-[lints]
-workspace = true
+# Same lints as the workspace root (cargo forbids mixing `workspace = true`
+# with per-crate overrides), plus two allows: the contract check copies
+# checks/mistral-sdk/contract/contract.rs into tests/ verbatim, and that
+# lead-written test defines an item after a statement and writes
+# Duration::from_secs(120). Test code is exempt from those two pedantic lints
+# (unwrap_used and friends are allowed inside the copied file itself).
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+items_after_statements = "allow"
+duration_suboptimal_units = "allow"
 
 [dependencies]
 # rustls with the platform verifier: no native-tls, no C toolchain.
