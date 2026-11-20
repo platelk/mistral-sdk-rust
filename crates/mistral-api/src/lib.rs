@@ -1,5 +1,46 @@
 //! Typed async client for the Mistral AI HTTP API.
 //!
-//! Placeholder: the first unit of the `mistral-sdk` team extracts the generic
-//! client (chat, embeddings, retry and rate-limit handling) from
-//! hivemind-v2's `hm-llm` crate into this crate.
+//! This crate provides the transport core: [`Client`] and [`ClientBuilder`]
+//! (API key, base URL, timeouts, body cap, admission gate), the retry policy
+//! ([`RetryPolicy`], with `Retry-After` handling and full-jitter backoff),
+//! and the raw request/response envelopes ([`RawRequest`], [`RawResponse`],
+//! [`RawStream`]). Endpoint modules ([`chat`], [`embeddings`], [`ocr`],
+//! [`files`], [`models`]) are placeholders; later units add the typed
+//! accessors on top of [`Client::send`] and [`Client::stream`].
+//!
+//! ```no_run
+//! # async fn demo() -> Result<(), mistral_api::Error> {
+//! use mistral_api::{Client, RawRequest, RequestOptions};
+//!
+//! let client = Client::from_env()?;
+//! let response = client
+//!     .send(RawRequest::get("/v1/models"), &RequestOptions::default())
+//!     .await?;
+//! println!("status: {}", response.status);
+//! # Ok(())
+//! # }
+//! ```
+
+mod admission;
+mod client;
+mod common;
+mod error;
+mod nullable;
+mod retry;
+mod stream;
+
+pub mod chat;
+pub mod embeddings;
+pub mod files;
+pub mod models;
+pub mod ocr;
+
+pub use admission::Admission;
+pub use client::{Client, ClientBuilder};
+pub use common::{
+    ApiKey, Idempotency, LocPart, MultipartSpec, RawBody, RawRequest, RawResponse, RequestOptions,
+    RetryPolicy, StreamOptions, Usage, ValidationDetail,
+};
+pub use error::Error;
+pub use nullable::Nullable;
+pub use stream::RawStream;
