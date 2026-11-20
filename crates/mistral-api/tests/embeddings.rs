@@ -84,8 +84,12 @@ async fn create_sends_the_request_and_decodes_the_response() {
         reqs[0].body.clone().unwrap(),
         json!({"model": "mistral-embed", "input": ["a", "b"], "output_dimension": 256, "output_dtype": "int8"})
     );
-    let text = reqs[0].body_text();
-    assert!(text.find("\"model\"").unwrap() < text.find("\"input\"").unwrap());
+    // Key order is not part of the wire contract (no preserve_order): the
+    // raw wire bytes parse to the same value as the recorded body.
+    assert_eq!(
+        serde_json::from_slice::<Value>(&reqs[0].body_raw).unwrap(),
+        reqs[0].body.clone().unwrap()
+    );
 
     assert_eq!(
         resp.id.as_deref(),

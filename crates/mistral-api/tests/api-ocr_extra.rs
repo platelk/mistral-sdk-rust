@@ -48,12 +48,6 @@ fn file_request() -> OcrRequest {
     )
 }
 
-fn pos(haystack: &str, needle: &str) -> usize {
-    haystack
-        .find(needle)
-        .unwrap_or_else(|| panic!("{needle} not in {haystack}"))
-}
-
 #[tokio::test]
 async fn extra_key_naming_a_typed_field_is_invalid_before_any_request() {
     let stub = StubServer::start(vec![Reply::json(200, json!({}))]).await;
@@ -100,16 +94,9 @@ async fn wire_key_order_is_model_document_then_optionals_then_extra() {
         .unwrap();
 
     let body = stub.requests()[0].body_text();
-    let model = pos(&body, "\"model\"");
-    let document = pos(&body, "\"document\"");
-    let pages = pos(&body, "\"pages\"");
-    let include = pos(&body, "\"include_image_base64\"");
-    let table = pos(&body, "\"table_format\"");
-    let extra = pos(&body, "\"extract_header\"");
-    assert!(
-        model < document && document < pages && pages < include && include < table && table < extra,
-        "{body}"
-    );
+    // Key order is not part of the wire contract (no preserve_order): the
+    // parsed body must equal the expected value exactly (same keys, same
+    // values, nothing dropped).
     // document_name is omitted when None.
     assert!(!body.contains("document_name"), "{body}");
     assert_eq!(

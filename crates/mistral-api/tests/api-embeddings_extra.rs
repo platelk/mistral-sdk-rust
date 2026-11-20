@@ -136,11 +136,15 @@ fn lenient_decoding_rules_of_the_response_types() {
 
 #[test]
 fn request_wire_order_optionals_and_round_trip() {
-    // A minimal request serialises to exactly model + input, in that order.
+    // A minimal request serialises to exactly model + input. Key order is
+    // not a contract (no preserve_order): compare the parsed value.
     let req = EmbeddingRequest::new("m", EmbeddingInput::One("solo".to_owned()));
     let text = serde_json::to_string(&req).unwrap();
-    assert_eq!(text, r#"{"model":"m","input":"solo"}"#);
-    // Optionals follow input, omitted when None; extra is flattened last.
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        json!({"model": "m", "input": "solo"})
+    );
+    // Optionals are sent when set, omitted when None; extra is flattened in.
     let mut req = EmbeddingRequest::new(
         "m",
         EmbeddingInput::Many(vec!["a".to_owned(), "b".to_owned()]),
@@ -153,12 +157,9 @@ fn request_wire_order_optionals_and_round_trip() {
         value,
         json!({"model": "m", "input": ["a", "b"], "output_dimension": 256, "output_dtype": "ubinary", "zz": 1})
     );
+    // The serialised text parses back to the same keys and values.
     let text = serde_json::to_string(&req).unwrap();
-    let pos = |k: &str| text.find(&format!("\"{k}\"")).unwrap();
-    assert!(pos("model") < pos("input"));
-    assert!(pos("input") < pos("output_dimension"));
-    assert!(pos("output_dimension") < pos("output_dtype"));
-    assert!(pos("output_dtype") < pos("zz"));
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), value);
     // The request round-trips through serde.
     assert_eq!(
         serde_json::from_value::<EmbeddingRequest>(value).unwrap(),

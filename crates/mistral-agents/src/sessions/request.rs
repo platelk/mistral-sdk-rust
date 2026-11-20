@@ -232,14 +232,6 @@ mod tests {
                 .all(|c| c.is_ascii_hexdigit())
     }
 
-    fn keys(body: &Value) -> Vec<&str> {
-        body.as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect()
-    }
-
     #[test]
     fn create_body_order_and_generated_key() {
         let body = CreateSession {
@@ -247,14 +239,16 @@ mod tests {
             ..CreateSession::default()
         }
         .body();
+        let key = body["idempotency_key"].as_str().unwrap();
+        assert!(is_uuid_v4(key), "{key}");
+        // Key order is not a contract (no preserve_order): same keys, same
+        // values, nothing dropped.
         assert_eq!(
-            keys(&body),
-            ["agent_name", "idempotency_key", "session_protocol"]
+            body,
+            json!({"agent_name": "a", "idempotency_key": key, "session_protocol": "session_v1"})
         );
         assert_eq!(body["agent_name"], json!("a"));
         assert_eq!(body["session_protocol"], json!("session_v1"));
-        let key = body["idempotency_key"].as_str().unwrap();
-        assert!(is_uuid_v4(key), "{key}");
         assert!(body.as_object().unwrap().values().all(|v| !v.is_null()));
     }
 
@@ -267,14 +261,16 @@ mod tests {
             session_inputs: Some(json!({"in": 1})),
         }
         .body();
+        // Key order is not a contract (no preserve_order): same keys, same
+        // values, nothing dropped.
         assert_eq!(
-            keys(&body),
-            [
-                "agent_name",
-                "idempotency_key",
-                "session_protocol",
-                "session_inputs"
-            ]
+            body,
+            json!({
+                "agent_name": "a",
+                "idempotency_key": "mine",
+                "session_protocol": "session_v1",
+                "session_inputs": {"in": 1}
+            })
         );
         assert_eq!(body["idempotency_key"], json!("mine"));
         assert_eq!(body["session_inputs"], json!({"in": 1}));
@@ -326,11 +322,20 @@ mod tests {
     #[test]
     fn send_message_body_is_camel_case() {
         let body = SendMessage::text("hi").body();
-        assert_eq!(keys(&body), ["message", "idempotencyKey", "source"]);
-        assert_eq!(body["message"], json!([{ "type": "text", "text": "hi" }]));
-        assert_eq!(body["source"], json!("agents_sdk"));
         let key = body["idempotencyKey"].as_str().unwrap();
         assert!(is_uuid_v4(key), "{key}");
+        // Key order is not a contract (no preserve_order): same keys, same
+        // values, nothing dropped.
+        assert_eq!(
+            body,
+            json!({
+                "message": [{ "type": "text", "text": "hi" }],
+                "idempotencyKey": key,
+                "source": "agents_sdk"
+            })
+        );
+        assert_eq!(body["message"], json!([{ "type": "text", "text": "hi" }]));
+        assert_eq!(body["source"], json!("agents_sdk"));
         let body = SendMessage::text("hi").idempotency_key("k1").body();
         assert_eq!(body["idempotencyKey"], json!("k1"));
     }

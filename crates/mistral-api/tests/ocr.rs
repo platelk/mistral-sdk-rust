@@ -103,8 +103,12 @@ async fn process_sends_document_url_request() {
             "extract_header": true
         })
     );
-    let text = reqs[0].body_text();
-    assert!(text.find("\"model\"").unwrap() < text.find("\"document\"").unwrap());
+    // Key order is not part of the wire contract (no preserve_order): the
+    // raw wire bytes parse to the same value as the recorded body.
+    assert_eq!(
+        serde_json::from_slice::<Value>(&reqs[0].body_raw).unwrap(),
+        reqs[0].body.clone().unwrap()
+    );
 }
 
 #[tokio::test]
