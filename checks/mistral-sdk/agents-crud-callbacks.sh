@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 test -f crates/mistral-agents/Cargo.toml
-for f in src/lib.rs src/sse.rs src/agents/mod.rs src/callbacks/mod.rs examples/sessions.rs examples/agents.rs; do
+for f in src/lib.rs src/sse.rs src/agents/mod.rs src/callbacks/mod.rs examples/sessions.rs examples/agents.rs tests/agents-crud-callbacks_extra.rs; do
   test -f "crates/mistral-agents/$f" || { echo "missing crates/mistral-agents/$f"; exit 1; }
 done
 test -d crates/mistral-agents/src/sessions
@@ -48,4 +48,6 @@ if grep -nE 'placeholder' crates/mistral-agents/src/agents/mod.rs crates/mistral
   echo 'placeholder docs left in agents/callbacks modules'
   exit 1
 fi
+if git diff --name-only HEAD -- crates/mistral-agents/Cargo.toml | grep -q .; then echo "Cargo.toml changed"; exit 1; fi
+if ! git diff --quiet "$(git merge-base HEAD team/mistral-sdk 2>/dev/null || echo HEAD)" -- crates/mistral-agents/Cargo.toml 2>/dev/null; then echo "mistral-agents Cargo.toml changed (decision 12)"; exit 1; fi
 echo 'agents-crud-callbacks check passed'

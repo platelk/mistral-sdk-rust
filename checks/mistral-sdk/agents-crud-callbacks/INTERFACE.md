@@ -301,3 +301,28 @@ never run.
   from the contract tests, paused time); examples/agents.rs uses
   `Client::from_env()`, calls `agents().list(..)` and prints the page. The
   lead reads these at land (WAVE2 item 25). No dependency beyond decision 12.
+
+## Answers to spec-review-agents-crud-callbacks-r2 (binding)
+
+- r2-1 (delete body vs WAVE2 item 3): decision 4 is a named exception to
+  WAVE2 item 3. Item 3 applies to every call that returns a typed value;
+  `delete` returns `()`, never decodes, and accepts any 2xx body (empty,
+  JSON or not JSON). No other call is exempt.
+- r2-2 (inputs): also read crates/mistral-api/src/client.rs (`Client`,
+  `RawRequest` constructors incl. DELETE, `send`, `stream`) and
+  crates/mistral-api/src/common.rs.
+- r2-3 (outputs vs WAVE2 7/15): no dependency is added, so Cargo.lock does
+  not change; fixtures are optional (WAVE2 item 22) and this unit adds none.
+  The check fails if crates/mistral-agents/Cargo.toml differs from base.
+- r2-4 (id helper): decided: do NOT move it. Agents and callbacks call the
+  existing crate-visible helper in `src/sessions/` (make it `pub(crate)` there
+  if it is not; that one visibility edit in `src/sessions/mod.rs` is in scope).
+  No `src/ids.rs`. This replaces r1-6.
+- r2-5 (extra tests): the check now requires
+  `tests/agents-crud-callbacks_extra.rs` to exist; its coverage list (r1-8)
+  is judged by the lead at land, plus: `create` sends every set typed field
+  (incl. `sdk_version`) and each typed response field decodes from a valid
+  value (incl. `rollout_status`).
+- r2-6 (file boundary / deps): `team_land` refuses edits to protected paths;
+  the lead reviews the diff's file list at land against Files out; the
+  Cargo.toml gate above blocks new dependencies.
