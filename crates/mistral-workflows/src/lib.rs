@@ -6,6 +6,23 @@
 //!
 //! The Temporal crates this crate is built on are re-exported so callers can
 //! name their types without adding the pins themselves.
+//!
+//! ```no_run
+//! # async fn demo() -> Result<(), Box<dyn std::error::Error>> {
+//! use mistral_workflows::whoami::fetch_worker_info;
+//! use mistral_workflows::worker_boot::BootConfig;
+//!
+//! let client = mistral_api::Client::from_env()?;
+//! let info = fetch_worker_info(&client).await?;
+//! println!("{info:#?}");
+//!
+//! let config = BootConfig::builder("my-api-key", "my-deployment", "my-worker")
+//!     .build()
+//!     .map_err(|reasons| reasons.join("; "))?;
+//! println!("{config:?}");
+//! # Ok(())
+//! # }
+//! ```
 
 pub use temporalio_client;
 pub use temporalio_common;
