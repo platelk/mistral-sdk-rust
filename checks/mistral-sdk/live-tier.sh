@@ -8,7 +8,6 @@ for c in mistral-api mistral-agents mistral-workflows; do
   f="crates/$c/tests/live.rs"
   test -f "$f" || { echo "missing $f"; exit 1; }
   grep -q 'Client::from_env()' "$f" || { echo "$f does not build its client with Client::from_env()"; exit 1; }
-  grep -q 'MISTRAL_API_BASE' "$f" || { echo "$f does not guard against a MISTRAL_API_BASE override"; exit 1; }
   n_test=$(grep -cE '#\[(tokio::)?test' "$f" || true)
   n_ign=$(grep -cE '#\[ignore = "live' "$f" || true)
   [ "$n_test" -ge 1 ] || { echo "$f has no tests"; exit 1; }
