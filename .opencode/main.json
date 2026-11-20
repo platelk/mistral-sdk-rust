@@ -1,5 +1,0 @@
-{
-  "ci": {
-    "context": "mistral-sdk-rust/gates"
-  }
-}

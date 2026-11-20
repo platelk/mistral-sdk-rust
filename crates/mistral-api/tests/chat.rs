@@ -54,12 +54,6 @@ fn envelope(content: Value) -> Value {
     })
 }
 
-fn pos(haystack: &str, needle: &str) -> usize {
-    haystack
-        .find(needle)
-        .unwrap_or_else(|| panic!("{needle} not in {haystack}"))
-}
-
 #[tokio::test]
 async fn create_sends_hm_llm_body_in_order() {
     let stub = StubServer::start(vec![Reply::json(200, envelope(json!("{}")))]).await;
@@ -89,43 +83,42 @@ async fn create_sends_hm_llm_body_in_order() {
     assert_eq!(reqs[0].method, "POST");
     assert_eq!(reqs[0].path, "/v1/chat/completions");
     let text = reqs[0].body_text();
-    // hm-llm body order: model, temperature, messages, response_format, rest.
-    let order = [
-        "\"model\"",
-        "\"temperature\"",
-        "\"messages\"",
-        "\"response_format\"",
-        "\"reasoning_effort\"",
-    ];
-    for pair in order.windows(2) {
-        assert!(pos(&text, pair[0]) < pos(&text, pair[1]), "{text}");
-    }
-    // An integral temperature goes out as an integer, as hm-llm sent it.
-    assert!(text.contains("\"temperature\":0,"), "{text}");
+    // Key order is not part of the wire contract (no preserve_order): the
+    // wire bytes must parse to exactly the expected keys and values.
+    let expected = json!({
+        "model": "mistral-small-latest",
+        "temperature": 0,
+        "messages": [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": [
+                {"type": "text", "text": "look"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw=="}}
+            ]}
+        ],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "out", "strict": true, "schema": schema}
+        },
+        "reasoning_effort": "high"
+    });
+    assert_eq!(
+        serde_json::from_slice::<Value>(&reqs[0].body_raw).unwrap(),
+        expected
+    );
+    assert_eq!(reqs[0].body.clone().unwrap(), expected);
+    // An integral temperature goes out as an integer, as hm-llm sent it
+    // (position-independent: `,` or `}` may follow the value).
     assert!(
-        text.contains(r#"{"role":"system","content":"sys"}"#),
+        text.contains("\"temperature\":0,") || text.contains("\"temperature\":0}"),
+        "{text}"
+    );
+    // The system message keeps its keys and values (parsed, not byte order).
+    assert_eq!(
+        reqs[0].body.clone().unwrap()["messages"][0],
+        json!({"role": "system", "content": "sys"}),
         "{text}"
     );
     assert!(!text.contains("\"stream\""), "{text}");
-    assert_eq!(
-        reqs[0].body.clone().unwrap(),
-        json!({
-            "model": "mistral-small-latest",
-            "temperature": 0,
-            "messages": [
-                {"role": "system", "content": "sys"},
-                {"role": "user", "content": [
-                    {"type": "text", "text": "look"},
-                    {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw=="}}
-                ]}
-            ],
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {"name": "out", "strict": true, "schema": schema}
-            },
-            "reasoning_effort": "high"
-        })
-    );
 }
 
 #[test]

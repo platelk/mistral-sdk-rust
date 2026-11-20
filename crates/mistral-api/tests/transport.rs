@@ -91,8 +91,14 @@ fn post(path: &str) -> RawRequest {
 
 #[tokio::test(start_paused = true)]
 async fn http_date_retry_after_sleeps_date_minus_now() {
+    // One fixed wall-clock instant on a whole second: the HTTP-date is built
+    // from it and the client reads it as "now", so the wait is exactly 10 s
+    // of paused time, independent of real time and machine load.
+    fn fixed_now() -> jiff::Timestamp {
+        jiff::Timestamp::from_second(1_800_000_000).unwrap()
+    }
     let _hb = tick();
-    let date = jiff::Timestamp::now() + jiff::SignedDuration::from_secs(10);
+    let date = fixed_now() + jiff::SignedDuration::from_secs(10);
     let value = date.strftime("%a, %d %b %Y %H:%M:%S GMT").to_string();
     let stub = StubServer::start(vec![
         Reply::json(429, json!({}))
@@ -101,15 +107,30 @@ async fn http_date_retry_after_sleeps_date_minus_now() {
         Reply::json(200, json!({})).with_delay(TICK),
     ])
     .await;
+    let client = Client::builder(ApiKey::new("k".to_owned()))
+        .base_url(stub.base_url())
+        .timeout(Duration::from_hours(1))
+        .retry(RetryPolicy {
+            max_retries: 1,
+            backoff_base: Duration::ZERO,
+        })
+        .wall_clock(fixed_now)
+        .build()
+        .unwrap();
     let start = tokio::time::Instant::now();
-    let resp = slow_client(&stub.base_url(), 1)
+    let resp = client
         .send(RawRequest::get("/v1/x"), &RequestOptions::default())
         .await
         .unwrap();
     assert_eq!(resp.status, 200);
     let elapsed = start.elapsed();
+    // With the wall clock pinned, `date - now` is exactly 10 s, so the wait
+    // can never be shorter (the old 9 s bound absorbed real-clock drift).
+    // Paused time also advances by the stub's 1 ms heartbeat while sockets
+    // wait on real I/O, so the upper side stays the 30 s cap: it separates
+    // "honoured the date" from "fell back to the cap".
     assert!(
-        elapsed >= Duration::from_secs(9) && elapsed < Duration::from_secs(30),
+        elapsed >= Duration::from_secs(10) && elapsed < Duration::from_secs(30),
         "HTTP-date Retry-After slept {elapsed:?}"
     );
     assert_eq!(stub.requests().len(), 2);
