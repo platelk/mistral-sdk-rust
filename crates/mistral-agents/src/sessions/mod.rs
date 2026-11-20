@@ -51,7 +51,7 @@ pub(crate) fn new_key() -> String {
 }
 
 /// Validates a session id and returns its percent-encoded path segment.
-fn id_segment(id: &str) -> Result<String, Error> {
+pub(crate) fn id_segment(id: &str) -> Result<String, Error> {
     if id.is_empty() || id == "." || id == ".." {
         return Err(Error::InvalidConfig { field: "id" });
     }

@@ -22,9 +22,9 @@
 //! Every endpoint path is `{client.base_url()}/v2/agents/...`; requests go
 //! through `Client::send` / `Client::stream`, so bearer auth, retries and
 //! the error mapping come from the transport. See [`sessions`] for the
-//! session endpoints and [`sse`] for the SSE decoder;
-//! [`agents`](mod@agents) and [`callbacks`](mod@callbacks) are documented
-//! placeholders filled in by a later unit.
+//! session endpoints, [`agents`] for the agent CRUD endpoints,
+//! [`callbacks`] for the session callback endpoints and [`sse`] for the
+//! SSE decoder.
 
 pub mod agents;
 pub mod callbacks;
@@ -50,5 +50,18 @@ impl Agents {
     #[must_use]
     pub fn sessions(&self) -> sessions::Sessions {
         sessions::Sessions::new(self.client.clone())
+    }
+
+    /// Returns the agent CRUD accessor, owning a clone of the [`Client`].
+    #[must_use]
+    pub fn agents(&self) -> agents::AgentsApi {
+        agents::AgentsApi::new(self.client.clone())
+    }
+
+    /// Returns the session callbacks accessor, owning a clone of the
+    /// [`Client`].
+    #[must_use]
+    pub fn callbacks(&self) -> callbacks::Callbacks {
+        callbacks::Callbacks::new(self.client.clone())
     }
 }
