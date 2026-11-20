@@ -1,0 +1,25 @@
+[package]
+name = "mistral-agents"
+description = "Typed client for the Mistral Agents API v2: sessions and their SSE event stream"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes = "1"
+futures-core = "0.3"
+mistral-api = { path = "../mistral-api" }
+percent-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1.0.151", features = ["preserve_order"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+futures-util = "0.3"
+mistral-test-support = { path = "../mistral-test-support" }
+tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util"] }
