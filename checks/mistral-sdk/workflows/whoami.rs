@@ -3,6 +3,7 @@
 //! Copied into crates/mistral-workflows/tests/whoami.rs by
 //! checks/mistral-sdk/workflows.sh. Deterministic: zero backoff base.
 #![allow(
+    clippy::needless_pass_by_value,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

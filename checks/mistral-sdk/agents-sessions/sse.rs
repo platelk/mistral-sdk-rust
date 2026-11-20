@@ -3,6 +3,7 @@
 //! crates/mistral-agents/tests/sse.rs by checks/mistral-sdk/agents-sessions.sh.
 //! Parser tests feed every partition of a fixture byte sequence.
 #![allow(
+    clippy::needless_pass_by_value,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

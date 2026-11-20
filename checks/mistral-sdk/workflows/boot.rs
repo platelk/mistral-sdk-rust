@@ -3,6 +3,7 @@
 //! `json/wf_v1` codec. Copied into crates/mistral-workflows/tests/boot.rs by
 //! checks/mistral-sdk/workflows.sh. No Temporal server, no network.
 #![allow(
+    clippy::needless_pass_by_value,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

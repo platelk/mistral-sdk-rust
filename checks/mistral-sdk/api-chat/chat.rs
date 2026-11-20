@@ -3,6 +3,7 @@
 //! `create_json` / `create_value`, and hm-llm's `content_text` rule.
 
 #![allow(
+    clippy::needless_pass_by_value,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

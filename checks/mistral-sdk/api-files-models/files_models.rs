@@ -3,6 +3,7 @@
 //! decoding, open enums and card union, unsafe-call ambiguity, error mapping.
 
 #![allow(
+    clippy::needless_pass_by_value,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
