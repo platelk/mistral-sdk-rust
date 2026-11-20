@@ -88,3 +88,68 @@ Answers spec-review-<unit>-r1. Where a unit's INTERFACE.md disagrees, this file 
 - `WorkerHandle::shutdown` keeps 835c778 semantics exactly: it drops the thread handle and sends no signal. The phrase "signals and detaches" in INTERFACE.md is superseded.
 - The example is `crates/mistral-workflows/examples/whoami.rs`: `Client::from_env()`, then `fetch_worker_info`, then print.
 - Re-export the temporalio crates only if INTERFACE.md names them. `connect`/`start_worker` have no acceptance test (they need a Temporal server); port them line for line from 835c778.
+
+## Round-2 answers (spec-review-*-r2)
+
+### All units
+
+10. **Scope of items 2 and 3.**
+    - Items 2 and 3 bind methods that return `mistral_api::Error`.
+    - A unit whose INTERFACE.md declares its own error type maps onto it as INTERFACE.md says. Example: workflows `WhoamiError`, with `Status`, `Parse` and `Transport`.
+11. **Identifiers and required fields.**
+    - Identifiers stay as INTERFACE.md types them. Examples: `Session.agent_session_id: String`, `TurnRef.id: String`, `SessionEvent.sequence: String`.
+    - A missing identifier or required field decodes to its `Default` (an empty string) via `#[serde(default)]`; it never fails decode.
+    - Item "every other field is Option" applies to fields INTERFACE.md does not type.
+12. **Validation order.** Request validation errors are reported in struct field order; the first failing field wins.
+13. **Rebase.** Commit first, then `git rebase team/mistral-sdk`, then re-run the check.
+14. **Coverage gaps.** Gaps in the lead's acceptance tests are not license to skip behaviour.
+    - Implement every rule in INTERFACE.md and this file.
+    - Add your own tests under `crates/<crate>/tests/<unit>_extra.rs` or as unit tests in `src/`, and commit them.
+15. **Files out (all units).**
+    - Your own extra tests are added to Files out.
+    - `tests/fixtures/**` and `tests/fixtures/SOURCES.md` of your crate are also added, for recorded wire samples with source hashes (design §4).
+16. **Field visibility.** All struct fields named in INTERFACE.md are `pub`.
+
+### api-chat
+
+- **`Message` variants.**
+  ```rust
+  System { content: String }
+  User { content: MessageContent }      // MessageContent = Text(String) | Parts(Vec<ContentPart>), untagged
+  Assistant { content: Option<String>, tool_calls: Option<Vec<ToolCall>>, extra: Map }
+  Tool { tool_call_id: String, content: String }
+  ```
+  The enum is tagged by `role`.
+- **`Tool` and `FunctionDef`.** `Tool { r#type: String /* "function" */, function: FunctionDef }`. `FunctionDef { name: String, description: Option<String>, parameters: Value }`.
+- **`ContentPart` decoding.** Never fails. Anything that is not an object with a known string `type` and its required fields decodes as `Unknown(Value)`.
+
+### api-ocr
+
+- **Wire order.** `model`, `document`, `pages`, `include_image_base64`, `table_format`, `extra`.
+- **Lenient `OcrDocument`.** A known type with a wrong-typed field decodes as `Unknown`. Extra fields on a known document are kept in that variant's `extra` map.
+
+### api-embeddings
+
+- The example calls `embed_all` on two short strings and prints the vector lengths.
+
+### api-files-models
+
+- **`BaseModelCard` fields.** `name: Option<String>`, `deprecation: Option<String>` (nullable string).
+- **Examples.**
+  - `files`: `list` with default query, print.
+  - `models`: `list`, print ids.
+
+### agents-sessions
+
+- **Request options.** `RequestOptions::default()` / `StreamOptions::default()` unless the caller passes options.
+  - Methods take an optional `&RequestOptions` only if INTERFACE.md shows it.
+  - No admission gate beyond the client's own.
+- **`events` and retries.** `events` uses `Client::stream` as is.
+  - "One HTTP request" means no reconnect after the stream opened.
+  - Retries before the status line are the transport's.
+- **SSE line limit.** CR then LF ends a line. The CR does not count toward `MAX_LINE_BYTES`, and a buffered trailing CR is not counted until the next byte shows whether it is part of a CRLF.
+- **Example.** Creates a session, sends one message, reads events until 5 have arrived, prints each.
+
+### workflows
+
+- **Error types.** `fetch_worker_info` returns `WhoamiError` as INTERFACE.md and the tests define. Items 2 and 3 do not apply (item 10).
