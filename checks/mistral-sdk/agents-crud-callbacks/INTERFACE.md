@@ -264,3 +264,40 @@ never run.
     (moved to a crate-private module) but its behaviour must not change.
 12. No new dependencies beyond those `agents-sessions` allowed
     (`futures-util` stays a dev-dependency; the example may use it).
+
+## Answers to spec-review-agents-crud-callbacks-r1 (binding)
+
+- r1-1 (round-trip): the round-trip guarantee covers objects whose id fields
+  (`TreeCallback.session_id`, `SessionCallback.id`) are present as strings
+  and that carry no explicit `null`. `id`/`session_id` are always serialised
+  (a missing id comes back as `""`); `{}` and `{"id":""}` both re-serialise as
+  `{"id":""}`. Only the protected round-trip tests pin this.
+- r1-2 (submit error order): validate `session_id` first, then
+  `callback_id`; the first invalid one is the error (`field: "id"`, then
+  `field: "callback_id"`).
+- r1-3 (create nulls): the omit rule applies to typed fields only. `extra`
+  values and nested `Value` configs are sent verbatim, `null` included.
+- r1-4 (stream requests): same as `Sessions::events`: `Client::stream`'s own
+  retries before the status line are allowed (Safe stream); "one HTTP
+  request" means no reconnect once the stream has opened.
+- r1-5 (files): read-only inputs also include checks/mistral-sdk/agents-sessions/
+  {INTERFACE.md, sessions.rs, sse.rs}, crates/mistral-agents/examples/sessions.rs,
+  crates/mistral-agents/tests/agents-sessions_extra.rs and the Python files in
+  the table above (all under `.venv/lib/python3.13/site-packages/mistralai/`,
+  `vibe_agents/` and `vibe/harness/`).
+- r1-6 (shared helper): if the id helper is shared, it moves to
+  `crates/mistral-agents/src/ids.rs` (crate-private) and
+  `src/sessions/mod.rs` changes only to import it; both files are in scope
+  for that move and nothing else.
+- r1-7 (done): WAVE2 item 1 governs: the worker is done when the check
+  exits 0 on its branch and the work is committed; `team_land` re-runs it on
+  the merged tree.
+- r1-8 (gaps the check cannot see): the worker's own tests
+  (`tests/agents-crud-callbacks_extra.rs`) MUST cover: every response field
+  and container decoding from `null`/missing; `CallbackResult::raw` with
+  a non-object value; `CallbackResult::completed(Value::Null)` sending `{}`;
+  `stream` yielding its first item while the stub stalls after the first
+  frame (proves no whole-body buffering; use the stub's stall/chunk support
+  from the contract tests, paused time); examples/agents.rs uses
+  `Client::from_env()`, calls `agents().list(..)` and prints the page. The
+  lead reads these at land (WAVE2 item 25). No dependency beyond decision 12.
