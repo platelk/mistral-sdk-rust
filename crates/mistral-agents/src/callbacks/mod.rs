@@ -28,8 +28,8 @@ use mistral_api::{
     Client, Error, Idempotency, RawRequest, RawStream, RequestOptions, StreamOptions,
 };
 
-use crate::sse::SseDecoder;
 use crate::sessions::id_segment;
+use crate::sse::SseDecoder;
 
 /// The sessions path, joined onto the client's base URL.
 const SESSIONS_PATH: &str = "/v2/agents/sessions";

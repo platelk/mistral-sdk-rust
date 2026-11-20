@@ -144,7 +144,10 @@ impl CreateAgent {
             body.insert("skills".to_owned(), Value::Array(self.skills.clone()));
         }
         if !self.connectors.is_empty() {
-            body.insert("connectors".to_owned(), Value::Array(self.connectors.clone()));
+            body.insert(
+                "connectors".to_owned(),
+                Value::Array(self.connectors.clone()),
+            );
         }
         if let Some(selection) = &self.connector_selection
             && !selection.is_null()
@@ -152,7 +155,10 @@ impl CreateAgent {
             body.insert("connector_selection".to_owned(), selection.clone());
         }
         if !self.mcp_servers.is_empty() {
-            body.insert("mcp_servers".to_owned(), Value::Array(self.mcp_servers.clone()));
+            body.insert(
+                "mcp_servers".to_owned(),
+                Value::Array(self.mcp_servers.clone()),
+            );
         }
         if !self.secret_bindings.is_empty() {
             body.insert(
