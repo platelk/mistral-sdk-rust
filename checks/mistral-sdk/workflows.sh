@@ -17,7 +17,8 @@ name = sys.argv[1]
 pkg = next(p for p in json.load(sys.stdin)["packages"] if p["name"] == "mistral-workflows")
 dep = next((d for d in pkg["dependencies"] if d["name"] == name and d["kind"] is None), None)
 if dep is None: sys.exit(f"{name}: not a dependency")
-if dep["req"] != "=1.2.0": sys.exit(f"{name}: req {dep[\"req\"]} != =1.2.0")
+req = dep["req"]
+if req != "=1.2.0": sys.exit(f"{name}: req {req} != =1.2.0")
 if dep["uses_default_features"]: sys.exit(f"{name}: default features on")
 if name == "temporalio-common" and "vendored-protox" not in dep["features"]:
     sys.exit(f"{name}: vendored-protox missing")
