@@ -38,7 +38,7 @@ pub mod models;
 pub mod ocr;
 
 pub use admission::Admission;
-pub use client::{Client, ClientBuilder};
+pub use client::{Client, ClientBuilder, WallClock};
 pub use common::{
     ApiKey, Idempotency, LocPart, MultipartSpec, RawBody, RawRequest, RawResponse, RequestOptions,
     RetryPolicy, StreamOptions, Usage, ValidationDetail,

@@ -65,7 +65,13 @@ struct Inner {
     admission: Option<Admission>,
     max_body_bytes: usize,
     user_agent: String,
+    wall_clock: WallClock,
 }
+
+/// The wall clock the client reads to turn an HTTP-date `Retry-After` into a
+/// wait (`date - now`). Defaults to [`jiff::Timestamp::now`]; tests inject a
+/// fixed instant so the wait does not depend on real time.
+pub type WallClock = fn() -> jiff::Timestamp;
 
 impl Client {
     /// Starts building a client with the given API key.
@@ -328,7 +334,7 @@ impl Client {
         attempts: u32,
         max_retries: u32,
     ) -> Option<Error> {
-        let now = jiff::Timestamp::now();
+        let now = (self.0.wall_clock)();
         let parsed = retryable
             .retry_after
             .as_deref()
@@ -555,6 +561,7 @@ pub struct ClientBuilder {
     max_body_bytes: usize,
     allow_insecure_http: bool,
     user_agent: String,
+    wall_clock: WallClock,
 }
 
 impl std::fmt::Debug for ClientBuilder {
@@ -582,7 +589,16 @@ impl ClientBuilder {
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
             allow_insecure_http: false,
             user_agent: format!("mistral-sdk-rust/{}", env!("CARGO_PKG_VERSION")),
+            wall_clock: jiff::Timestamp::now,
         }
+    }
+
+    /// Sets the wall clock used to resolve an HTTP-date `Retry-After`
+    /// (default [`jiff::Timestamp::now`]). Meant for deterministic tests.
+    #[must_use]
+    pub fn wall_clock(mut self, wall_clock: WallClock) -> Self {
+        self.wall_clock = wall_clock;
+        self
     }
 
     /// Sets the base URL; one trailing `/` is trimmed. `http://` is accepted
@@ -692,6 +708,7 @@ impl ClientBuilder {
             admission: self.admission,
             max_body_bytes: self.max_body_bytes,
             user_agent: self.user_agent,
+            wall_clock: self.wall_clock,
         })))
     }
 }
