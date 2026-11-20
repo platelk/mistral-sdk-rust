@@ -49,12 +49,6 @@ fn envelope(content: Value) -> Value {
     })
 }
 
-fn pos(haystack: &str, needle: &str) -> usize {
-    haystack
-        .find(needle)
-        .unwrap_or_else(|| panic!("{needle} not in {haystack}"))
-}
-
 #[tokio::test]
 async fn non_finite_temperature_is_invalid_before_any_request() {
     let stub = StubServer::start(vec![Reply::json(200, envelope(json!("ok")))]).await;
@@ -204,23 +198,33 @@ async fn full_wire_key_order_and_integer_floats() {
         .unwrap();
 
     let text = stub.requests()[0].body_text();
-    let order = [
-        "\"model\"",
-        "\"temperature\"",
-        "\"messages\"",
-        "\"response_format\"",
-        "\"reasoning_effort\"",
-        "\"top_p\"",
-        "\"max_tokens\"",
-        "\"random_seed\"",
-        "\"stop\"",
-        "\"tools\"",
-        "\"tool_choice\"",
-        "\"zz_extra\"",
-    ];
-    for pair in order.windows(2) {
-        assert!(pos(&text, pair[0]) < pos(&text, pair[1]), "{text}");
-    }
+    // Key order is not part of the wire contract (no preserve_order): the
+    // wire bytes must parse to exactly the expected keys and values.
+    assert_eq!(
+        stub.requests()[0].body.clone().unwrap(),
+        json!({
+            "model": "m",
+            "temperature": 2,
+            "messages": [
+                {"role": "system", "content": "s"},
+                {"role": "user", "content": "u"},
+                {"role": "assistant", "content": "a"},
+                {"role": "tool", "tool_call_id": "id", "content": "42"}
+            ],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "n", "strict": true, "schema": {"type": "object"}}
+            },
+            "reasoning_effort": "low",
+            "top_p": 1,
+            "max_tokens": 8,
+            "random_seed": 3,
+            "stop": ["x"],
+            "tools": [{"type": "function", "function": {"name": "f", "description": "d", "parameters": {}}}],
+            "tool_choice": "required",
+            "zz_extra": true
+        })
+    );
     // Integral floats go out as integers, non-integral as floats.
     assert!(text.contains("\"temperature\":2,"), "{text}");
     assert!(text.contains("\"top_p\":1,"), "{text}");

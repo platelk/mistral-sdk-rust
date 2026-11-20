@@ -403,3 +403,10 @@ These override the sections they name.
   `mistral-api-v0.1.0`) under 0.x semver. The hm-llm-swap and
   hm-workflows-swap units pin `tag = "mistral-api-v0.x.y"` /
   `tag = "mistral-workflows-v0.x.y"` in hivemind-v2's Cargo.toml.
+- no-preserve-order (r3, answer A): no SDK crate enables serde_json's
+  `preserve_order`, directly, through an SDK feature, or through a
+  dependency. Cargo unifies features across the build, so enabling it in
+  the SDK reordered every consumer crate's JSON (hivemind-v2 prompt
+  fingerprints moved). JSON object key order is not a contract: typed
+  bodies go out in serde_json's default map order, and raw
+  `RawBody::Json(Value)` bodies as exactly `serde_json::to_vec(&value)`.

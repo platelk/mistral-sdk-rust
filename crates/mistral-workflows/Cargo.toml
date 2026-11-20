@@ -13,7 +13,7 @@ workspace = true
 [dependencies]
 mistral-api = { path = "../mistral-api" }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1.0.151", features = ["preserve_order"] }
+serde_json = "1.0.151"
 thiserror = "2.0.20"
 tokio = { version = "1.53.1", features = ["rt", "net", "time"] }
 tracing = "0.1.44"

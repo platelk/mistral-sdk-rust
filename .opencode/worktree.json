@@ -1,6 +1,10 @@
 {
-  "base": "main",
+  "base": "team/mistral-sdk",
   "verify": "cargo fmt --all -- --check",
-  "protect": ["checks/"],
-  "drop": ["checks/"]
+  "protect": [
+    "checks/"
+  ],
+  "drop": [
+    "checks/"
+  ]
 }
