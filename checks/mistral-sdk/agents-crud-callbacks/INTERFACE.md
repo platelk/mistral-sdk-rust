@@ -326,3 +326,20 @@ never run.
 - r2-6 (file boundary / deps): `team_land` refuses edits to protected paths;
   the lead reviews the diff's file list at land against Files out; the
   Cargo.toml gate above blocks new dependencies.
+
+## Answers to spec-review-agents-crud-callbacks-r3 (binding)
+
+- r3-1 (delete vs body cap): "accepts any 2xx body" means any body the
+  transport delivers. `delete` uses `Client::send` unchanged; a 2xx body over
+  the client's body cap is `Error::BodyTooLarge`, passed through unchanged
+  like every other transport error. No bypass of the cap.
+- r3-2: crates/mistral-api/src/common.rs is a read-only input.
+- r3-3 (extra tests also cover): `stream` with the stub stalling after the
+  first frame (first item arrives before the body ends; paused time),
+  a post-open transport error passed through as an `Err` item, submit
+  validation precedence (r1-2), `create` with `extra` holding `null` and a
+  nested config holding `null` (both sent verbatim, r1-3), and a non-object
+  2xx JSON body on every typed endpoint -> `Decode`.
+- r3-4: commit state and the file boundary are judged at land (team_land
+  refuses protected edits; the lead reads the diff's file list and the
+  extra tests and the example source against r1-8/r2-5/r3-3).
