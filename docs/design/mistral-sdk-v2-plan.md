@@ -20,8 +20,9 @@ reusable crates with no Hivemind types (`mistral-api`, `mistral-agents`,
    unchanged, through a PR merged by auto-merge on green `hivemind-v2/gates`.
 4. Each repository's `main` moves only through PR + green CI + auto-merge.
 
-The hm-workflows swap is the second consumer PR. It removes the second copy
-(base design §2 item 5).
+5. hm-workflows depends on mistral-workflows at the same tag, merged the same
+   way, so no second copy of the client remains. This is base design §2
+   item 5, and the run is not done without it.
 
 ## 2. Where V1 left off (measured 2026-11-20)
 
@@ -90,21 +91,46 @@ gate and is not run after the land.
 
 ## 5. Lead steps after the land (no worker; any CI failure becomes a unit)
 
-1. **SDK PR.** Create a clean branch `release/v0.2.1` from `origin/main`.
-   Merge `team/mistral-sdk` into it, delete `checks/` (as PR #3 did), and
-   bump the workspace version to 0.2.1. Before pushing, verify that
-   `git diff origin/main --stat` lists no `checks/` path. Then run
-   `gh pr create` and `gh pr merge --merge --auto`. Tag after the merge, on
-   the merge commit.
-2. **hm-llm PR.** Rebase `mistral-sdk/hm-llm-swap` onto hivemind-v2
-   `origin/main`, re-pin according to `q-sdk-pin-form`, and run
-   `cargo test -p hm-llm -j 2`. Push the branch (a non-main branch, with
-   `--force-with-lease`), then `gh pr create` with the Rule 207 quote and
-   `gh pr merge --merge --auto`. Auto-merge gates on green CI for the final
-   head.
-3. **hm-workflows PR.** After step 2 merges, rebase hm-workflows-swap onto
-   the new main, push with `--force-with-lease`, open the PR and enable
-   `--merge --auto`. Same CI gate.
+The SDK release (step 1) does not wait on the open questions. Steps 2 and 3
+wait for `q-sdk-pin-form` and `q-sdk-ci-credential`, both open to Kevin.
+
+1. **SDK PR and tag.**
+   1. Create branch `release/v0.2.1` from `origin/main` and merge
+      `team/mistral-sdk` into it.
+   2. Delete `checks/`, as PR #3 did.
+   3. Set `version = "0.2.1"` in the root `Cargo.toml`.
+   4. Run `cargo update -w`, which rewrites only the workspace members'
+      versions in `Cargo.lock`. Then run `cargo check -p mistral-api
+      --locked -j 2`.
+   5. Check the file boundary: `git diff origin/main --name-only` must list
+      only `Cargo.toml`, `Cargo.lock` and `crates/mistral-workflows/src/lib.rs`.
+   6. Push, run `gh pr create`, then `gh pr merge --merge --auto`.
+   7. After the merge, confirm that `mistral-sdk-rust/gates` is `success` on
+      the merge commit. Tag that commit as the per-crate tags
+      `mistral-{api,agents,workflows}-v0.2.1`, plus the pin tag named by
+      `q-sdk-pin-form` if the answer adds one.
+   8. Push the tags, and confirm them with `git ls-remote --tags origin`.
+2. **hm-llm PR.**
+   1. Rebase `mistral-sdk/hm-llm-swap` onto hivemind-v2 `origin/main`.
+   2. In the root `Cargo.toml`, replace the `rev = "5e1c3cd…"` pin with the
+      form the answer to `q-sdk-pin-form` names, at v0.2.1.
+   3. Run `cargo update -p mistral-api` and `cargo test -p hm-llm -j 2`.
+   4. Add the credential injection the answer to `q-sdk-ci-credential`
+      names, both to the gates rust steps and to the image build.
+   5. Push with `--force-with-lease` (not main).
+   6. Open the PR. Its body quotes Rule 207, the answer, and §6's
+      differences. Enable `--merge --auto`, which gates on green CI for the
+      final head, image build included.
+3. **hm-workflows PR.** This step starts after step 2 merges.
+   1. Rebase only hm-workflows-swap's own commit
+      (`git rebase --onto origin/main <hm-llm-swap tip> hm-workflows-swap`).
+   2. Pin `mistral-workflows` in the same form and at the same reference as
+      mistral-api, then run `cargo update -p mistral-workflows`.
+   3. Verify a single source. `cargo tree -i mistral-api -e normal` must
+      show one `mistral-api v0.2.1 (https://github.com/platelk/mistral-sdk-rust?…)`
+      entry, and `grep -c 'name = "mistral-api"' Cargo.lock` must equal 1.
+   4. Run `cargo test -p hm-workflows -j 2`, push, open the PR and enable
+      `--merge --auto`.
 
 ## 6. Behaviour preservation
 
@@ -112,21 +138,35 @@ hm-llm-swap leaves hm-llm's tests unchanged. It deleted `src/retry.rs` along
 with retry's own unit tests, and the SDK's transport tests now cover retry.
 The hm-llm suite passes 377 tests (V1 measurement, on the branch). Prompt
 fingerprints are unchanged because chat keeps a byte-identical `json!` body.
-The one known difference: when an embedding response has several defects at
-once, a different defect may be reported first. This is stated in the commit
-message and will be quoted in the PR body. hm-workflows-swap changes no test
-file.
+Known differences are listed in the base design (§5 items 3 and 8, §8) and
+were approved there. The PR body lists them:
+
+- the SDK accepts any 2xx, where hm-llm accepted only 200; Mistral returns
+  200 for chat and embeddings;
+- a 2xx body has a 64 MiB cap, where hm-llm had none; hm-llm's largest
+  response is under 2 MiB;
+- when an embedding response has several defects, the first one reported
+  may differ (commit message).
+
+hm-workflows-swap changes no test file. On whoami, hm-workflows keeps its own
+`fetch_worker_info(reqwest::Client)`, single-shot, so its failure
+classification and retry behaviour are unchanged. It does not route whoami
+through the SDK's retrying client: by the hm-workflows-swap commit message,
+Rule 207 bars mistral_api from hm-workflows. Its tests are unchanged and
+must pass.
 
 ## 7. Risks
 
-- **Private fetch in CI and images.** Gates use `CARGO_NET_GIT_FETCH_WITH_CLI`
-  with the Woodpecker secret `sdk_read_key`. This is a read-only deploy key
-  scoped to platelk/mistral-sdk-rust, and it was provisioned on V1. The
-  Dockerfile sets the same env, but an image build also needs that
-  credential. If the deploy step cannot fetch, it is a credential problem:
-  it goes to Kevin as a question and nothing is worked around. A leaked key
-  exposes only read access to this repository. Rotate it in the Woodpecker
-  secret and the GitHub deploy keys.
+- **Private fetch in CI and images.** platelk/mistral-sdk-rust is private.
+  The swap branches enable `CARGO_NET_GIT_FETCH_WITH_CLI`, but no step
+  injects a credential for it, and images.yaml passes no BuildKit secret.
+  That makes this a credential decision, open as `q-sdk-ci-credential` with
+  recommendation A: a read-only token scoped to that one repo, a Woodpecker
+  secret, a credential helper in the rust steps, and a BuildKit `--secret`
+  mounted only for the cargo fetch, so it never lands in an image layer.
+  Rotation means replacing the token and the secret. The hm-llm PR is not
+  opened until the answer exists. Its auto-merge needs both the gates and
+  the image build green on a cold cache.
 - **Concurrent hm-llm work** by v2-api or v2-memory-core. The
   `need-hm-llm-swap-v2` note asks them, and the rebase in step 2 surfaces
   textual conflicts. A semantic conflict surfaces as red hm-llm tests on the
