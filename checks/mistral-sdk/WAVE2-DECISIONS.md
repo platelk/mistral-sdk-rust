@@ -153,3 +153,54 @@ Answers spec-review-<unit>-r1. Where a unit's INTERFACE.md disagrees, this file 
 ### workflows
 
 - **Error types.** `fetch_worker_info` returns `WhoamiError` as INTERFACE.md and the tests define. Items 2 and 3 do not apply (item 10).
+
+## Round-3 answers (spec-review-*-r3; final, review cap reached)
+
+### All units
+
+17. **Hivemind names.** The rule covers every file the unit writes under `crates/` (src, tests, examples). Inputs outside the unit, such as the design doc, are exempt.
+18. **Loopback is allowed.** "No real network" means no host other than loopback. The `StubServer` on 127.0.0.1 is allowed and expected.
+19. **Validation precedence.** Endpoint validation runs before any transport call. It covers ids, `extra`, non-finite numbers and file names. A request that is invalid at both levels reports the endpoint error.
+20. **`extra` collisions.** The collision rule (item 5) applies to the top-level request `extra` only. Nested `extra` maps are serialised as given.
+21. **Malformed response values.**
+    - A missing or `null` field decodes to its default.
+    - A present field of the wrong JSON type -> `Error::Decode`.
+    - Exceptions: `Usage`, which keeps the transport's rules, and the never-fail enums (`ContentPart`, `OcrDocument`, `OcrBlock`, `ModelCard`), which fall back to `Unknown`.
+22. **Fixtures are optional.** You may add `tests/fixtures/**` with a `SOURCES.md` line per file (source path + sha256 prefix); none is required. The lead's acceptance tests carry their samples inline.
+23. **Commits.** Commit after the check passes only if the tree changed. Never amend, never make an empty commit.
+24. **Request type traits.** Request types and their enums derive `Clone, Debug, PartialEq, Serialize`, plus `Deserialize` where INTERFACE.md shows it.
+25. **Who checks the gaps.** The script cannot prove coverage, so the lead's land reads your extra tests. Cover each rule the acceptance test leaves out.
+
+### api-ocr (supersedes the round-2 sentence)
+
+- Known `OcrDocument` variants have **no** `extra` field; they are exactly as INTERFACE.md and the acceptance test construct them.
+- A known type with fields beyond those decodes as the known variant, and the extra fields are dropped.
+
+### api-files-models
+
+- Item 3 (2xx body must be JSON) applies only to methods that decode JSON.
+- `download` returns the raw bytes as a `RawStream` whatever the content type.
+- `BaseModelCard.id: Option<String>`.
+
+### api-embeddings
+
+- `EmbeddingRequest` and `EmbeddingInput` derive `Clone, Debug, PartialEq, Serialize, Deserialize`.
+
+### agents-sessions
+
+- **Example stream ends early.** If the stream ends before 5 events, the example prints what arrived and returns `Ok`.
+- **Example error item.** An `Err` item is returned as the example's error.
+
+### workflows
+
+- **"Line for line" has exactly three exceptions.** Each is named in INTERFACE.md:
+  - `connect(&WorkerInfo, &BootConfig, Duration)` takes `&BootConfig`;
+  - `dial_plan` takes `ipv4_first: bool`;
+  - `connect` logs a plaintext warning when whoami reports no TLS.
+
+  Everything else in `connect` and `start_worker` follows 835c778.
+- **`BootConfig` `Debug`.** Prints `api_key` as `***` and every other field verbatim. No other field is redacted.
+- **SNI host.**
+  - A bracketed host `[addr]:port` splits at `]:`.
+  - An unbracketed host with more than one `:` is a bare IPv6 address without a port.
+  - Otherwise split at the last `:`.
