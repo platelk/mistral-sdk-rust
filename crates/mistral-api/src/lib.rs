@@ -6,8 +6,8 @@
 //! and the raw request/response envelopes ([`RawRequest`], [`RawResponse`],
 //! [`RawStream`]). The typed endpoint modules build on top of
 //! [`Client::send`] and [`Client::stream`]: [`chat`] provides chat
-//! completions and [`embeddings`] provides embeddings; [`ocr`], [`files`]
-//! and [`models`] are placeholders for later units.
+//! completions, [`embeddings`] provides embeddings and [`ocr`] provides
+//! OCR; [`files`] and [`models`] are placeholders for later units.
 //!
 //! ```no_run
 //! # async fn demo() -> Result<(), mistral_api::Error> {
