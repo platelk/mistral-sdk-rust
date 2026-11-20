@@ -3,6 +3,7 @@
 //! checks/mistral-sdk/contract.sh. Deterministic: Retry-After 0 and a zero
 //! backoff base, so no test sleeps.
 #![allow(
+    clippy::similar_names,
     clippy::needless_pass_by_value,
     clippy::unwrap_used,
     clippy::expect_used,

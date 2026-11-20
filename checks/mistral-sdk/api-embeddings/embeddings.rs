@@ -3,6 +3,7 @@
 //! hm-llm's count-then-index checks.
 
 #![allow(
+    clippy::similar_names,
     clippy::needless_pass_by_value,
     clippy::unwrap_used,
     clippy::expect_used,

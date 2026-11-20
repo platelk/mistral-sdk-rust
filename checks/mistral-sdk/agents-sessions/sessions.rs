@@ -4,6 +4,7 @@
 //! checks/mistral-sdk/agents-sessions.sh. Deterministic: zero backoff base,
 //! no sleeps, no network beyond the loopback stub.
 #![allow(
+    clippy::similar_names,
     clippy::needless_pass_by_value,
     clippy::unwrap_used,
     clippy::expect_used,
