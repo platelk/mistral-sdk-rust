@@ -102,7 +102,8 @@ wait for `q-sdk-pin-form` and `q-sdk-ci-credential`, both open to Kevin.
    4. Run `cargo update -w`, which rewrites only the workspace members'
       versions in `Cargo.lock`. Then run `cargo check -p mistral-api
       --locked -j 2`.
-   5. Check the file boundary: `git diff origin/main --name-only` must list
+   5. Commit the deletion, version bump and lockfile on `release/v0.2.1`
+      (`git show --stat HEAD` reads it back), then check the file boundary: `git diff origin/main --name-only` must list
       only `Cargo.toml`, `Cargo.lock` and `crates/mistral-workflows/src/lib.rs`.
    6. Push, run `gh pr create`, then `gh pr merge --merge --auto`.
    7. After the merge, confirm that `mistral-sdk-rust/gates` is `success` on
@@ -110,27 +111,21 @@ wait for `q-sdk-pin-form` and `q-sdk-ci-credential`, both open to Kevin.
       `mistral-{api,agents,workflows}-v0.2.1`, plus the pin tag named by
       `q-sdk-pin-form` if the answer adds one.
    8. Push the tags, and confirm them with `git ls-remote --tags origin`.
-2. **hm-llm PR.**
-   1. Rebase `mistral-sdk/hm-llm-swap` onto hivemind-v2 `origin/main`.
-   2. In the root `Cargo.toml`, replace the `rev = "5e1c3cd…"` pin with the
-      form the answer to `q-sdk-pin-form` names, at v0.2.1.
-   3. Run `cargo update -p mistral-api` and `cargo test -p hm-llm -j 2`.
-   4. Add the credential injection the answer to `q-sdk-ci-credential`
-      names, both to the gates rust steps and to the image build.
-   5. Push with `--force-with-lease` (not main).
-   6. Open the PR. Its body quotes Rule 207, the answer, and §6's
-      differences. Enable `--merge --auto`, which gates on green CI for the
-      final head, image build included.
-3. **hm-workflows PR.** This step starts after step 2 merges.
-   1. Rebase only hm-workflows-swap's own commit
-      (`git rebase --onto origin/main <hm-llm-swap tip> hm-workflows-swap`).
-   2. Pin `mistral-workflows` in the same form and at the same reference as
-      mistral-api, then run `cargo update -p mistral-workflows`.
-   3. Verify a single source. `cargo tree -i mistral-api -e normal` must
-      show one `mistral-api v0.2.1 (https://github.com/platelk/mistral-sdk-rust?…)`
-      entry, and `grep -c 'name = "mistral-api"' Cargo.lock` must equal 1.
-   4. Run `cargo test -p hm-workflows -j 2`, push, open the PR and enable
-      `--merge --auto`.
+2. **Consumer PRs (hm-llm, then hm-workflows): split out.** Design review
+   r3 found real gaps in this part, and the cap decision
+   `review-cap-design` = split records them:
+   - images.yaml runs only on main, so it cannot gate a PR;
+   - the stacked branch must be rebased onto the *original* hm-llm-swap tip
+     (3a23008d), not the rewritten one;
+   - a pin tag chosen after the release needs its own tag step;
+   - the quick and timing pipelines and developers also fetch the private
+     SDK;
+   - secret boundaries in BuildKit caches;
+   - whoami duplication in hm-workflows;
+   - the plaintext scheduler key.
+   These steps are re-planned in `docs/design/mistral-sdk-v2-consumers.md`
+   once `q-sdk-pin-form` and `q-sdk-ci-credential` are answered, as units
+   `hm-llm-swap-pr` and `hm-workflows-swap-pr` with their own design review.
 
 ## 6. Behaviour preservation
 
