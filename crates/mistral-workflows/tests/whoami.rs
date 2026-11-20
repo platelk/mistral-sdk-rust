@@ -1,7 +1,6 @@
 //! Lead-written acceptance test for unit `workflows` (plan mistral-sdk):
 //! whoami parsing and fetching through `mistral_api::Client` against a stub.
-//! Copied into crates/mistral-workflows/tests/whoami.rs by
-//! checks/mistral-sdk/workflows.sh. Deterministic: zero backoff base.
+//! Interface: docs/design/interfaces/. Deterministic: zero backoff base.
 #![allow(
     clippy::similar_names,
     clippy::needless_pass_by_value,

@@ -1,7 +1,7 @@
 //! Lead-written acceptance test for unit `workflows` (plan mistral-sdk): the
 //! register body, the dial plan (plaintext vs TLS, `ipv4_first`) and the
-//! `json/wf_v1` codec. Copied into crates/mistral-workflows/tests/boot.rs by
-//! checks/mistral-sdk/workflows.sh. No Temporal server, no network.
+//! `json/wf_v1` codec. Acceptance test of that unit (interface:
+//! docs/design/interfaces/). No Temporal server, no network.
 #![allow(
     clippy::similar_names,
     clippy::needless_pass_by_value,

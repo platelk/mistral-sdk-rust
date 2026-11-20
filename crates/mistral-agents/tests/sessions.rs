@@ -1,7 +1,6 @@
 //! Lead-written acceptance test for unit `agents-sessions` (plan mistral-sdk):
-//! the session endpoints' wire shape against a stub server. Copied into
-//! crates/mistral-agents/tests/sessions.rs by
-//! checks/mistral-sdk/agents-sessions.sh. Deterministic: zero backoff base,
+//! the session endpoints' wire shape against a stub server. Acceptance test of that unit (interface:
+//! docs/design/interfaces/). Deterministic: zero backoff base,
 //! no sleeps, no network beyond the loopback stub.
 #![allow(
     clippy::similar_names,

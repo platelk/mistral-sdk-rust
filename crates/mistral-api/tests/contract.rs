@@ -1,6 +1,5 @@
 //! Lead-written acceptance test for unit `contract` (plan mistral-sdk).
-//! Copied into crates/mistral-api/tests/contract.rs by
-//! checks/mistral-sdk/contract.sh. Deterministic: Retry-After 0 and a zero
+//! Interface: docs/design/interfaces/. Deterministic: Retry-After 0 and a zero
 //! backoff base, so no test sleeps.
 #![allow(
     clippy::similar_names,

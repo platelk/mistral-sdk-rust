@@ -1,6 +1,6 @@
 //! Lead-written acceptance test for unit `agents-sessions` (plan mistral-sdk):
-//! the SSE decoder (§9 with the §15.10 override). Copied into
-//! crates/mistral-agents/tests/sse.rs by checks/mistral-sdk/agents-sessions.sh.
+//! the SSE decoder (§9 with the §15.10 override).
+//! Interface: docs/design/interfaces/.
 //! Parser tests feed every partition of a fixture byte sequence.
 #![allow(
     clippy::similar_names,

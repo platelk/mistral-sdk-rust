@@ -1,8 +1,7 @@
 //! Lead-written acceptance test for unit `workflows` (plan mistral-sdk): the
 //! boot config read through an injected lookup and the builder. Ported from
 //! the 835c778 worker-boot contract with the `MISTRAL_WORKFLOWS_*` names.
-//! Copied into crates/mistral-workflows/tests/config.rs by
-//! checks/mistral-sdk/workflows.sh.
+//! Interface: docs/design/interfaces/.
 #![allow(
     clippy::similar_names,
     clippy::needless_pass_by_value,

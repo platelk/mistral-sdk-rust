@@ -8,11 +8,10 @@ repository.workspace = true
 publish.workspace = true
 
 # Same lints as the workspace root (cargo forbids mixing `workspace = true`
-# with per-crate overrides), plus two allows: the contract check copies
-# checks/mistral-sdk/contract/contract.rs into tests/ verbatim, and that
-# lead-written test defines an item after a statement and writes
+# with per-crate overrides), plus two allows: the lead-written acceptance test
+# tests/contract.rs defines an item after a statement and writes
 # Duration::from_secs(120). Test code is exempt from those two pedantic lints
-# (unwrap_used and friends are allowed inside the copied file itself).
+# (unwrap_used and friends are allowed inside that file itself).
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"

@@ -1,7 +1,6 @@
 //! Lead-written acceptance test for unit `agents-crud-callbacks` (plan
 //! mistral-sdk): the agent CRUD endpoints' wire shape against a stub server.
-//! Copied into crates/mistral-agents/tests/agents.rs by
-//! checks/mistral-sdk/agents-crud-callbacks.sh. Deterministic: zero backoff
+//! Interface: docs/design/interfaces/. Deterministic: zero backoff
 //! base, no sleeps, no network beyond the loopback stub.
 #![allow(
     clippy::similar_names,
