@@ -7,7 +7,50 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-[lints]
-workspace = true
+# Same lints as the workspace root (cargo forbids mixing `workspace = true`
+# with per-crate overrides), plus two allows: the lead-written acceptance test
+# tests/contract.rs defines an item after a statement and writes
+# Duration::from_secs(120). Test code is exempt from those two pedantic lints
+# (unwrap_used and friends are allowed inside that file itself).
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+items_after_statements = "allow"
+duration_suboptimal_units = "allow"
 
 [dependencies]
+# rustls with the platform verifier: no native-tls, no C toolchain.
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "multipart", "stream", "rustls"] }
+serde = { version = "1", features = ["derive"] }
+# preserve_order: typed request bodies go through RawBody::Json(Value); the
+# wire key order (model first, as hm-llm sent) must survive that Value.
+serde_json = { version = "1.0.151", features = ["preserve_order"] }
+thiserror = "2.0.20"
+# "sync": the admission semaphore; "time": backoff sleeps (paused-time aware).
+tokio = { version = "1.53.1", features = ["sync", "time", "macros", "rt"] }
+# tracing logs every retried HTTP 429 at WARN with its rate-limit headers.
+tracing = "0.1.44"
+# jiff parses the HTTP-date form of Retry-After and reads the clock in the
+# retry loop.
+jiff = "0.2.35"
+# fastrand draws the full-jitter sample of the backoff.
+fastrand = "2.5"
+base64 = "0.22.1"
+bytes = "1"
+futures-core = "0.3"
+url = "2.5.8"
+
+[dev-dependencies]
+tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "test-util"] }
+futures-util = "0.3"
+bytes = "1"
+serde = { version = "1", features = ["derive"] }
+# captures the WARN logs of the retried-429 test
+tracing-subscriber = "0.3"
+mistral-test-support = { path = "../mistral-test-support" }

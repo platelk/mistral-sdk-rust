@@ -1,0 +1,155 @@
+//! The error type of every call: a `thiserror` enum, no catch-all `String`
+//! variant. Display strings are lowercase, carry no trailing period and never
+//! contain the API key.
+
+use std::time::Duration;
+
+use crate::common::ValidationDetail;
+
+/// Why a call to the Mistral API failed.
+#[non_exhaustive]
+#[derive(thiserror::Error, Debug)]
+pub enum Error {
+    /// `MISTRAL_API_KEY` was missing, empty or whitespace-only at
+    /// configuration time.
+    #[error("MISTRAL_API_KEY is not set")]
+    MissingApiKey,
+
+    /// A field of the client configuration or of a request failed validation;
+    /// `field` names the offending field.
+    #[error("invalid config field: {field}")]
+    InvalidConfig {
+        /// The name of the offending field.
+        field: &'static str,
+    },
+
+    /// The HTTP transport failed (connect error, DNS, a connection dropped
+    /// mid-response, …) after all retries.
+    #[error("transport error: {source}")]
+    Transport {
+        /// The underlying reqwest error.
+        #[source]
+        source: reqwest::Error,
+    },
+
+    /// Every attempt timed out after the configured `timeout`.
+    #[error("request timed out after all retries")]
+    Timeout,
+
+    /// The API answered 429 until the retries ran out.
+    #[error("rate limited after {attempts} requests")]
+    RateLimited {
+        /// How many HTTP requests were sent (`max_retries + 1`).
+        attempts: u32,
+        /// The wait the last 429's `Retry-After` header asked for, uncapped:
+        /// delta-seconds taken as given, an HTTP-date taken as date minus now
+        /// (a date in the past gives `Duration::ZERO`). `None` when the last
+        /// 429 carried no parsable `Retry-After`.
+        retry_after: Option<Duration>,
+    },
+
+    /// The API answered a non-2xx status that is not retryable (or a
+    /// retryable one once the retries ran out).
+    #[error("api answered http {status}: {body}")]
+    Api {
+        /// The HTTP status code.
+        status: u16,
+        /// The response body: lossy UTF-8, truncated to at most 512 bytes at
+        /// the last char boundary.
+        body: String,
+    },
+
+    /// The API answered 422 with a parseable `{"detail": [...]}` body.
+    #[error("validation failed: {body}")]
+    Validation {
+        /// The parsed `detail` entries.
+        detail: Vec<ValidationDetail>,
+        /// The response body: lossy UTF-8, truncated to at most 512 bytes.
+        body: String,
+    },
+
+    /// The response body was not the expected JSON.
+    #[error("could not decode the response: {source}")]
+    Decode {
+        /// The underlying `serde_json` error.
+        #[source]
+        source: serde_json::Error,
+    },
+
+    /// A 2xx response body exceeded the configured `max_body_bytes` cap; the
+    /// cap is enforced while reading, so the body was never buffered past it.
+    #[error("response body exceeds the {limit} byte limit")]
+    BodyTooLarge {
+        /// The configured cap in bytes.
+        limit: usize,
+    },
+
+    /// An unsafe (non-idempotent) request met a timeout, a 5xx or a transport
+    /// failure after the request may have been sent: the outcome is unknown.
+    #[error("the request may have been applied: {source}")]
+    Ambiguous {
+        /// The underlying failure.
+        #[source]
+        source: Box<Error>,
+    },
+
+    /// The API answered 2xx with an empty body where content was required.
+    #[error("the api returned an empty response")]
+    EmptyResponse,
+
+    /// A response held a different number of entries than expected.
+    #[error("count mismatch: expected {expected}, got {got}")]
+    CountMismatch {
+        /// The expected number of entries.
+        expected: usize,
+        /// The number of entries in the response.
+        got: usize,
+    },
+
+    /// A response entry carried an out-of-range or duplicate index.
+    #[error("bad index: {index}")]
+    BadIndex {
+        /// The offending (or smallest missing) index.
+        index: usize,
+    },
+
+    /// A stream item was malformed (an SSE frame over the limit, broken
+    /// framing).
+    #[error("stream error: {reason}")]
+    Stream {
+        /// What was wrong with the frame.
+        reason: String,
+    },
+}
+
+impl Error {
+    /// Whether this error is transient: the same call may succeed later,
+    /// unchanged — a rate limit, a timeout, a transport failure, or a server
+    /// error (5xx). Every other variant and status is permanent: a config or
+    /// client error, a malformed response — retrying the same call would fail
+    /// the same way. An [`Error::Ambiguous`] is never transient: the outcome
+    /// may already have been applied.
+    #[must_use]
+    pub fn is_transient(&self) -> bool {
+        match self {
+            Self::RateLimited { .. } | Self::Timeout | Self::Transport { .. } => true,
+            Self::Api { status, .. } => *status >= 500,
+            _ => false,
+        }
+    }
+}
+
+/// Truncates `bytes` to lossy UTF-8 of at most 512 bytes, cut at the last
+/// char boundary so the result is always valid UTF-8.
+pub(crate) fn lossy_body(bytes: &[u8]) -> String {
+    const MAX: usize = 512;
+    let text = String::from_utf8_lossy(bytes);
+    if text.len() <= MAX {
+        return text.into_owned();
+    }
+    let mut end = MAX;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].to_owned()
+}
