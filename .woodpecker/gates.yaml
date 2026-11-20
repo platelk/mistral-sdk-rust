@@ -22,8 +22,16 @@ steps:
     environment:
       CARGO_BUILD_JOBS: "4"
       CARGO_TERM_COLOR: always
+      # The 6 Gi pipeline volume cannot hold a debuginfo=2 build of the
+      # temporalio/aws-lc tree (pipeline 35/3: ENOSPC); no debuginfo fits.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
     commands:
       - rustup component add rustfmt clippy
       - cargo fmt --all -- --check
       - cargo clippy --workspace --all-targets -- -D warnings
+      # Free clippy's artifacts before the test build to stay under 6 Gi.
+      - cargo clean
       - cargo test --workspace
+      - du -sh target
