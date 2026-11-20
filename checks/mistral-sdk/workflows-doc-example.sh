@@ -37,7 +37,9 @@ block_at=$(grep -n '^//! ```no_run$' "$lib" | head -1 | cut -d: -f1)
 [ -n "$block_at" ] && [ "$block_at" -gt "$prose_at" ] || { echo "no_run block must follow the original prose (line $prose_at)"; exit 1; }
 block=$(awk '/^\/\/! ```no_run$/{f=1;next} f&&/^\/\/! ```$/{exit} f' "$lib" | sed 's|^//! \{0,1\}||' | grep -v '^[[:space:]]*//')
 [ -n "$block" ] || { echo "no crate-level //! \`\`\`no_run block in $lib"; exit 1; }
-for want in 'fetch_worker_info(&client)' 'println!' 'BootConfig::builder(' '.build()'; do
+for want in 'mistral_api::Client::from_env()?' 'fetch_worker_info(&client).await?' 'println!("{info:#?}")' \
+            'BootConfig::builder("my-api-key", "my-deployment", "my-worker")' '.build()' \
+            '.map_err(|reasons| reasons.join("; "))?'; do
   grep -qF -- "$want" <<<"$block" || { echo "no_run block lacks: $want"; exit 1; }
 done
 
