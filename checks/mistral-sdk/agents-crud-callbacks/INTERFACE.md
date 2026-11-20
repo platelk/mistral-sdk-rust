@@ -343,3 +343,16 @@ never run.
 - r3-4: commit state and the file boundary are judged at land (team_land
   refuses protected edits; the lead reads the diff's file list and the
   extra tests and the example source against r1-8/r2-5/r3-3).
+
+## Answers to spec-review-agents-crud-callbacks-r4 (binding once Kevin accepts acc-r4-blocker)
+
+- r4-1 (stream vs the JSON-object rule): WAVE2 items 3/10 and r2-1 apply to
+  calls that decode ONE JSON body. `callbacks().stream` (like the landed
+  `Sessions::events`) is a streaming call and is the second named exception:
+  its 2xx body is never decoded as one object; each SSE frame's `data` is
+  decoded as one `CallbacksTree`, a frame that is not a JSON object or fails
+  to decode is one `Err(Error::Stream)` item and the stream continues.
+- r4-2 (`CallbackResult::input` chained): the last call wins (builder
+  semantics); `raw(..)` ignores it.
+- r4-3 / r4-4: coverage of the extra tests, the commit state and the file
+  boundary are judged by the lead at land (WAVE2 item 25, r3-4).
