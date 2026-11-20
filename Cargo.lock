@@ -1276,7 +1276,7 @@ dependencies = [
 
 [[package]]
 name = "mistral-agents"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bytes",
  "futures-core",
@@ -1292,7 +1292,7 @@ dependencies = [
 
 [[package]]
 name = "mistral-api"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -1313,7 +1313,7 @@ dependencies = [
 
 [[package]]
 name = "mistral-test-support"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bytes",
  "serde_json",
@@ -1322,7 +1322,7 @@ dependencies = [
 
 [[package]]
 name = "mistral-workflows"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mistral-api",
  "mistral-test-support",
