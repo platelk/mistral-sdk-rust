@@ -107,7 +107,11 @@ async fn live_embed_all() {
     assert_eq!(vectors.len(), 2, "two inputs must give two vectors");
     let first = vectors.first().expect("the first vector must exist");
     let second = vectors.get(1).expect("the second vector must exist");
-    assert_eq!(first.len(), second.len(), "the vectors must have equal length");
+    assert_eq!(
+        first.len(),
+        second.len(),
+        "the vectors must have equal length"
+    );
     assert!(!first.is_empty(), "the vectors must have non-zero length");
 }
 
@@ -130,11 +134,11 @@ async fn live_ocr() {
         .process(&request, &RequestOptions::default())
         .await
         .expect("ocr().process must succeed");
-    assert!(!response.pages.is_empty(), "ocr must return at least one page");
-    let page = response
-        .pages
-        .first()
-        .expect("the first page must exist");
+    assert!(
+        !response.pages.is_empty(),
+        "ocr must return at least one page"
+    );
+    let page = response.pages.first().expect("the first page must exist");
     let markdown = page
         .markdown
         .as_ref()

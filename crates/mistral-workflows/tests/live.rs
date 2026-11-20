@@ -24,5 +24,8 @@ async fn live_whoami() {
     let info = fetch_worker_info(&client)
         .await
         .expect("fetch_worker_info must succeed");
-    assert!(!info.scheduler_url.is_empty(), "whoami returned no scheduler url");
+    assert!(
+        !info.scheduler_url.is_empty(),
+        "whoami returned no scheduler url"
+    );
 }
