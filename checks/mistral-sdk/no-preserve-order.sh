@@ -9,7 +9,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 for c in mistral-api mistral-agents mistral-workflows mistral-test-support; do
   tree="$(cargo tree -p "$c" --all-features -e features -i serde_json --target all)" || { echo "cargo tree failed for $c"; exit 1; }
-  if printf '%s\n' "$tree" | grep -q 'preserve_order'; then
+  if [[ "$tree" == *preserve_order* ]]; then
     echo "$c enables serde_json/preserve_order (directly or through a dependency)"
     exit 1
   fi
