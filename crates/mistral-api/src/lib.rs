@@ -4,9 +4,10 @@
 //! (API key, base URL, timeouts, body cap, admission gate), the retry policy
 //! ([`RetryPolicy`], with `Retry-After` handling and full-jitter backoff),
 //! and the raw request/response envelopes ([`RawRequest`], [`RawResponse`],
-//! [`RawStream`]). Endpoint modules ([`chat`], [`embeddings`], [`ocr`],
-//! [`files`], [`models`]) are placeholders; later units add the typed
-//! accessors on top of [`Client::send`] and [`Client::stream`].
+//! [`RawStream`]). The typed endpoint modules build on top of
+//! [`Client::send`] and [`Client::stream`]: [`chat`] provides chat
+//! completions; [`embeddings`], [`ocr`], [`files`] and [`models`] are
+//! placeholders for later units.
 //!
 //! ```no_run
 //! # async fn demo() -> Result<(), mistral_api::Error> {
