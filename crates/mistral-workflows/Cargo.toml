@@ -1,0 +1,32 @@
+[package]
+name = "mistral-workflows"
+description = "Mistral Workflows worker building blocks: whoami handshake, json/wf_v1 payload codec, worker boot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mistral-api = { path = "../mistral-api" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1.0.151", features = ["preserve_order"] }
+thiserror = "2.0.20"
+tokio = { version = "1.53.1", features = ["rt", "net", "time"] }
+tracing = "0.1.44"
+url = "2.5.8"
+uuid = { version = "1", features = ["v4"] }
+# Temporal crates pinned exactly, no default features, no protoc: the
+# vendored protox of temporalio-common builds the protos offline.
+temporalio-sdk = { version = "=1.2.0", default-features = false }
+temporalio-client = { version = "=1.2.0", default-features = false }
+temporalio-workflow = { version = "=1.2.0", default-features = false }
+temporalio-common = { version = "=1.2.0", default-features = false, features = ["vendored-protox"] }
+
+[dev-dependencies]
+mistral-test-support = { path = "../mistral-test-support" }
+tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util"] }
+serde_json = "1.0.151"
