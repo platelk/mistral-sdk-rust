@@ -7,7 +7,8 @@
 //! [`RawStream`]). The typed endpoint modules build on top of
 //! [`Client::send`] and [`Client::stream`]: [`chat`] provides chat
 //! completions, [`embeddings`] provides embeddings and [`ocr`] provides
-//! OCR; [`files`] and [`models`] are placeholders for later units.
+//! OCR; [`files`] provides file upload, listing, retrieval, deletion and
+//! download, and [`models`] lists and reads the model cards.
 //!
 //! ```no_run
 //! # async fn demo() -> Result<(), mistral_api::Error> {
