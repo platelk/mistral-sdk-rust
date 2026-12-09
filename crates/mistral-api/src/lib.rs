@@ -44,6 +44,7 @@ pub mod ocr;
 pub mod optimizations;
 pub mod responses;
 pub mod scorers;
+pub mod spans;
 pub mod speech;
 pub mod sse;
 pub mod traces;
