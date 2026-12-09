@@ -37,6 +37,7 @@ pub mod classifiers;
 pub mod embeddings;
 pub mod files;
 pub mod fim;
+pub mod ingestion_pipelines;
 pub mod libraries;
 pub mod logs;
 pub mod models;
