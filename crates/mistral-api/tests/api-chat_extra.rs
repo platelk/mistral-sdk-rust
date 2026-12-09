@@ -136,6 +136,25 @@ async fn extra_key_colliding_with_a_typed_field_or_stream_is_invalid() {
         "stop",
         "tools",
         "tool_choice",
+        "parallel_tool_calls",
+        "metadata",
+        "presence_penalty",
+        "frequency_penalty",
+        "min_tokens",
+        "repetition_penalty",
+        "top_k",
+        "logprobs",
+        "top_logprobs",
+        "prompt_logprobs",
+        "top_prompt_logprobs",
+        "n",
+        "prediction",
+        "prompt_mode",
+        "guardrails",
+        "prompt_cache_key",
+        "service_tier",
+        "watermarking",
+        "safe_prompt",
         "stream",
     ] {
         let mut req = ChatRequest::new("m", vec![Message::user("q")]);
@@ -152,7 +171,7 @@ async fn extra_key_colliding_with_a_typed_field_or_stream_is_invalid() {
     }
     // A non-colliding extra key is sent.
     let mut req = ChatRequest::new("m", vec![Message::user("q")]);
-    req.extra.insert("safe_prompt".to_owned(), json!(false));
+    req.extra.insert("future_field".to_owned(), json!(false));
     client(&stub.base_url())
         .chat()
         .create(&req, &opts())
@@ -160,7 +179,7 @@ async fn extra_key_colliding_with_a_typed_field_or_stream_is_invalid() {
         .unwrap();
     assert_eq!(stub.requests().len(), 1);
     assert_eq!(
-        stub.requests()[0].body.clone().unwrap()["safe_prompt"],
+        stub.requests()[0].body.clone().unwrap()["future_field"],
         json!(false)
     );
 }

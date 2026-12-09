@@ -29,7 +29,12 @@
 pub mod agents;
 pub mod callbacks;
 pub mod sessions;
-pub mod sse;
+
+/// The SSE decoder, moved to [`mistral_api::sse`] and re-exported here for
+/// backward compatibility.
+pub mod sse {
+    pub use mistral_api::sse::{MAX_LINE_BYTES, RawSseDecoder, SseDecoder};
+}
 
 use mistral_api::Client;
 

@@ -87,6 +87,75 @@ pub struct ChatRequest {
     /// Whether the model may emit multiple tool calls in a single turn.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parallel_tool_calls: Option<bool>,
+    /// Free-form metadata attached to the request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<Map<String, Value>>,
+    /// The presence penalty; a non-finite value is
+    /// `Error::InvalidConfig { field: "presence_penalty" }` before any
+    /// request.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_f64_option"
+    )]
+    pub presence_penalty: Option<f64>,
+    /// The frequency penalty; a non-finite value is
+    /// `Error::InvalidConfig { field: "frequency_penalty" }` before any
+    /// request.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_f64_option"
+    )]
+    pub frequency_penalty: Option<f64>,
+    /// The minimum number of tokens to generate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_tokens: Option<u32>,
+    /// The repetition penalty; a non-finite value is
+    /// `Error::InvalidConfig { field: "repetition_penalty" }` before any
+    /// request.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_f64_option"
+    )]
+    pub repetition_penalty: Option<f64>,
+    /// The top-k sampling parameter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_k: Option<u32>,
+    /// Whether to return the output token logprobs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logprobs: Option<bool>,
+    /// The number of most likely output tokens to return logprobs for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_logprobs: Option<u32>,
+    /// Whether to return the prompt token logprobs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt_logprobs: Option<bool>,
+    /// The number of most likely prompt tokens to return logprobs for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_prompt_logprobs: Option<u32>,
+    /// The number of choices to generate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub n: Option<u32>,
+    /// A speculative prediction of the output.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prediction: Option<Prediction>,
+    /// The prompt mode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt_mode: Option<PromptMode>,
+    /// The guardrails to apply.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guardrails: Option<Vec<GuardrailConfig>>,
+    /// The prompt cache key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt_cache_key: Option<String>,
+    /// The requested service tier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub service_tier: Option<ServiceTier>,
+    /// Whether to watermark the output.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub watermarking: Option<bool>,
+    /// Whether to enable the safe prompt check.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub safe_prompt: Option<bool>,
     /// Extra fields the crate does not model, flattened last. A key that
     /// names a typed field of this request (or `stream`) is
     /// `Error::InvalidConfig { field: "extra" }` before any request.
@@ -112,6 +181,24 @@ impl ChatRequest {
             tools: None,
             tool_choice: None,
             parallel_tool_calls: None,
+            metadata: None,
+            presence_penalty: None,
+            frequency_penalty: None,
+            min_tokens: None,
+            repetition_penalty: None,
+            top_k: None,
+            logprobs: None,
+            top_logprobs: None,
+            prompt_logprobs: None,
+            top_prompt_logprobs: None,
+            n: None,
+            prediction: None,
+            prompt_mode: None,
+            guardrails: None,
+            prompt_cache_key: None,
+            service_tier: None,
+            watermarking: None,
+            safe_prompt: None,
             extra: Map::new(),
         }
     }
@@ -690,4 +777,136 @@ impl<'de> Deserialize<'de> for ReasoningEffort {
             _ => Self::Unknown(value),
         })
     }
+}
+
+/// A speculative prediction of the completion:
+/// `{"type":"content","content":..}`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Prediction {
+    /// The prediction type, `"content"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
+    /// The predicted content.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    /// Every other field of the prediction.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Prediction {
+    /// A content prediction: `{"type":"content","content":..}`.
+    #[must_use]
+    pub fn content(content: impl Into<String>) -> Self {
+        Self {
+            r#type: Some("content".to_owned()),
+            content: Some(content.into()),
+            extra: Map::new(),
+        }
+    }
+}
+
+/// The prompt mode of a chat request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PromptMode {
+    /// `"reasoning"`.
+    Reasoning,
+    /// Any other value, kept as is.
+    Unknown(String),
+}
+
+impl PromptMode {
+    fn as_str(&self) -> &str {
+        match self {
+            Self::Reasoning => "reasoning",
+            Self::Unknown(value) => value,
+        }
+    }
+}
+
+impl Serialize for PromptMode {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for PromptMode {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = String::deserialize(deserializer)?;
+        Ok(match value.as_str() {
+            "reasoning" => Self::Reasoning,
+            _ => Self::Unknown(value),
+        })
+    }
+}
+
+/// The requested service tier of a chat request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ServiceTier {
+    /// `"auto"`.
+    Auto,
+    /// `"priority"`.
+    Priority,
+    /// `"fast"`.
+    Fast,
+    /// `"standard_only"`.
+    StandardOnly,
+    /// Any other value, kept as is.
+    Unknown(String),
+}
+
+impl ServiceTier {
+    fn as_str(&self) -> &str {
+        match self {
+            Self::Auto => "auto",
+            Self::Priority => "priority",
+            Self::Fast => "fast",
+            Self::StandardOnly => "standard_only",
+            Self::Unknown(value) => value,
+        }
+    }
+}
+
+impl Serialize for ServiceTier {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for ServiceTier {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = String::deserialize(deserializer)?;
+        Ok(match value.as_str() {
+            "auto" => Self::Auto,
+            "priority" => Self::Priority,
+            "fast" => Self::Fast,
+            "standard_only" => Self::StandardOnly,
+            _ => Self::Unknown(value),
+        })
+    }
+}
+
+/// One guardrail of a chat request. The moderation LLM configs are kept in
+/// `extra`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct GuardrailConfig {
+    /// Whether to block on a moderation error.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub block_on_error: Option<bool>,
+    /// Every other field of the guardrail (for example
+    /// `moderation_llm_v1`, `moderation_llm_v2`).
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
 }
