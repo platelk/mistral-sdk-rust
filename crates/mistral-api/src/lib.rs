@@ -39,6 +39,7 @@ pub mod files;
 pub mod fim;
 pub mod models;
 pub mod ocr;
+pub mod responses;
 pub mod sse;
 pub mod transcriptions;
 
