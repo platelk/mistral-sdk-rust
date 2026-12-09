@@ -40,6 +40,7 @@ pub mod fim;
 pub mod libraries;
 pub mod models;
 pub mod ocr;
+pub mod optimizations;
 pub mod responses;
 pub mod scorers;
 pub mod speech;
