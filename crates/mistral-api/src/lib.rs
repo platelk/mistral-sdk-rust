@@ -38,6 +38,7 @@ pub mod chat;
 pub mod classifiers;
 pub mod documents;
 pub mod embeddings;
+pub mod evaluations;
 pub mod files;
 pub mod fim;
 pub mod ingestion_pipelines;
