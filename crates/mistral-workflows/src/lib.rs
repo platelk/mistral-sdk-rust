@@ -31,6 +31,7 @@ pub use temporalio_workflow;
 
 pub mod control_plane;
 pub mod runs_events;
+pub mod schedules;
 pub mod wf_v1;
 pub mod whoami;
 pub mod worker_boot;
