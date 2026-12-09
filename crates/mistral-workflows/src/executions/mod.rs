@@ -530,7 +530,9 @@ pub struct FrameStream<T> {
 }
 
 impl<T: serde::de::DeserializeOwned> FrameStream<T> {
-    fn new(raw: RawStream) -> Self {
+    /// Wraps a raw response stream into a frame stream.
+    #[must_use]
+    pub fn new(raw: RawStream) -> Self {
         Self {
             raw,
             decoder: RawSseDecoder::new(),
