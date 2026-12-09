@@ -102,6 +102,37 @@ impl ModelCard {
             Self::Unknown(value) => value.get("id").and_then(Value::as_str),
         }
     }
+
+    /// The card's `name` field, when present.
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Self::Base(card) => card.name.as_deref(),
+            Self::FineTuned(card) => card.name.as_deref(),
+            Self::Unknown(value) => value.get("name").and_then(Value::as_str),
+        }
+    }
+
+    /// The dated model id this entry resolves to: its `name`, when `name` is
+    /// either the entry's own `id` or listed among its `aliases`. Returns
+    /// `None` when `name` is absent or is a display title outside the model's
+    /// id group (for example, some audio models).
+    #[must_use]
+    pub fn resolved_id(&self) -> Option<&str> {
+        let name = self.name()?;
+        if self.id() == Some(name) {
+            return Some(name);
+        }
+        let in_aliases = match self {
+            Self::Base(card) => card.aliases.iter().any(|a| a == name),
+            Self::FineTuned(card) => card.aliases.iter().any(|a| a == name),
+            Self::Unknown(value) => value
+                .get("aliases")
+                .and_then(Value::as_array)
+                .is_some_and(|arr| arr.iter().any(|a| a.as_str() == Some(name))),
+        };
+        in_aliases.then_some(name)
+    }
 }
 
 impl Serialize for ModelCard {
