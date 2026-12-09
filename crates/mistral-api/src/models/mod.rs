@@ -1,4 +1,6 @@
-//! Models (`GET /v1/models`, `GET /v1/models/{id}`), typed on top of
+//! Models (`GET /v1/models`, `GET /v1/models/{id}`, `DELETE
+//! /v1/models/{id}`) and the fine-tuned model lifecycle (`PATCH/POST/DELETE
+//! /v1/fine_tuning/models/{id}[/archive]`), typed on top of
 //! [`Client::send`](crate::Client::send).
 //!
 //! [`Client::models`] returns the typed accessor [`Models`]: [`Models::list`]
@@ -9,11 +11,14 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser};
 use serde_json::{Map, Value};
 
+use crate::common::{Idempotency, RawBody};
 use crate::files::encode_id;
 use crate::{Client, Error, RawRequest, RequestOptions};
 
 /// The endpoint path of the models API.
 const PATH: &str = "/v1/models";
+/// The endpoint path of the fine-tuned model lifecycle API.
+const FT_PATH: &str = "/v1/fine_tuning/models";
 
 impl Client {
     /// Returns the typed accessor of the models endpoint.
@@ -39,7 +44,30 @@ impl Models<'_> {
     /// Any [`Error`] of [`Client::send`](crate::Client::send), with a 2xx
     /// body that is not a JSON object mapped to [`Error::Decode`].
     pub async fn list(&self, opts: &RequestOptions) -> Result<ModelList, Error> {
-        let resp = self.client.send(RawRequest::get(PATH), opts).await?;
+        self.list_with(&ListModels::default(), opts).await
+    }
+
+    /// Lists the available models (`GET /v1/models`, safe) with the query
+    /// params of `query` (`provider`, `model`), and decodes the response
+    /// leniently as [`ModelList`].
+    ///
+    /// # Errors
+    ///
+    /// Any [`Error`] of [`Client::send`](crate::Client::send), with a 2xx
+    /// body that is not a JSON object mapped to [`Error::Decode`].
+    pub async fn list_with(
+        &self,
+        query: &ListModels,
+        opts: &RequestOptions,
+    ) -> Result<ModelList, Error> {
+        let mut request = RawRequest::get(PATH);
+        if let Some(provider) = &query.provider {
+            request = request.query("provider", provider);
+        }
+        if let Some(model) = &query.model {
+            request = request.query("model", model);
+        }
+        let resp = self.client.send(request, opts).await?;
         decode(&resp.body)
     }
 
@@ -57,6 +85,159 @@ impl Models<'_> {
         let resp = self.client.send(RawRequest::get(path), opts).await?;
         decode(&resp.body)
     }
+
+    /// Deletes one model (`DELETE /v1/models/{id}`, unsafe: the deletion is
+    /// not retried) and decodes the response as [`DeleteModelResponse`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `model_id` is empty, `.` or `..`, before
+    /// any request; otherwise any [`Error`] of
+    /// [`Client::send`](crate::Client::send), with a 2xx body that is not a
+    /// JSON object mapped to [`Error::Decode`].
+    pub async fn delete(
+        &self,
+        model_id: &str,
+        opts: &RequestOptions,
+    ) -> Result<DeleteModelResponse, Error> {
+        let path = format!("{PATH}/{}", encode_id(model_id)?);
+        let resp = self.client.send(RawRequest::delete(path), opts).await?;
+        decode(&resp.body)
+    }
+
+    /// Updates one fine-tuned model (`PATCH /v1/fine_tuning/models/{id}`,
+    /// unsafe) with `req` and decodes the response as [`ModelCard`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `model_id` is empty, `.` or `..`, before
+    /// any request; otherwise any [`Error`] of
+    /// [`Client::send`](crate::Client::send), with a 2xx body that is not a
+    /// JSON object mapped to [`Error::Decode`].
+    pub async fn update(
+        &self,
+        model_id: &str,
+        req: &UpdateModelRequest,
+        opts: &RequestOptions,
+    ) -> Result<ModelCard, Error> {
+        let path = format!("{FT_PATH}/{}", encode_id(model_id)?);
+        let mut request = RawRequest::post_json(
+            path,
+            serde_json::to_value(req).map_err(|source| Error::Decode { source })?,
+        );
+        request.method = reqwest::Method::PATCH;
+        request.idempotency = Idempotency::Unsafe;
+        let resp = self.client.send(request, opts).await?;
+        decode(&resp.body)
+    }
+
+    /// Archives one fine-tuned model (`POST /v1/fine_tuning/models/{id}/archive`,
+    /// unsafe) and decodes the response as [`ArchiveModelResponse`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `model_id` is empty, `.` or `..`, before
+    /// any request; otherwise any [`Error`] of
+    /// [`Client::send`](crate::Client::send), with a 2xx body that is not a
+    /// JSON object mapped to [`Error::Decode`].
+    pub async fn archive(
+        &self,
+        model_id: &str,
+        opts: &RequestOptions,
+    ) -> Result<ArchiveModelResponse, Error> {
+        let path = format!("{FT_PATH}/{}/archive", encode_id(model_id)?);
+        let request = RawRequest {
+            method: reqwest::Method::POST,
+            path,
+            query: Vec::new(),
+            headers: Vec::new(),
+            body: RawBody::Empty,
+            idempotency: Idempotency::Unsafe,
+        };
+        let resp = self.client.send(request, opts).await?;
+        decode(&resp.body)
+    }
+
+    /// Unarchives one fine-tuned model (`DELETE
+    /// /v1/fine_tuning/models/{id}/archive`, unsafe) and decodes the
+    /// response as [`ArchiveModelResponse`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `model_id` is empty, `.` or `..`, before
+    /// any request; otherwise any [`Error`] of
+    /// [`Client::send`](crate::Client::send), with a 2xx body that is not a
+    /// JSON object mapped to [`Error::Decode`].
+    pub async fn unarchive(
+        &self,
+        model_id: &str,
+        opts: &RequestOptions,
+    ) -> Result<ArchiveModelResponse, Error> {
+        let path = format!("{FT_PATH}/{}/archive", encode_id(model_id)?);
+        let resp = self.client.send(RawRequest::delete(path), opts).await?;
+        decode(&resp.body)
+    }
+}
+
+/// The query params of [`Models::list_with`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListModels {
+    /// Filters the list by provider.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    /// Filters the list by model id or name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+
+/// The body of [`Models::update`]: the new `name` and `description` of a
+/// fine-tuned model; `None` fields are omitted.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UpdateModelRequest {
+    /// The new display name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The new description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Extra fields the crate does not model, flattened last.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The response of [`Models::delete`], decoded leniently.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DeleteModelResponse {
+    /// The deleted model's id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The object type (`"model"`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub object: Option<String>,
+    /// Whether the model was deleted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deleted: Option<bool>,
+    /// Every other field of the response.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The response of [`Models::archive`] and [`Models::unarchive`], decoded
+/// leniently.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ArchiveModelResponse {
+    /// The model's id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The object type (`"model"`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub object: Option<String>,
+    /// Whether the model is archived.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archived: Option<bool>,
+    /// Every other field of the response.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
 }
 
 /// The response of [`Models::list`], decoded leniently: a missing or `null`
