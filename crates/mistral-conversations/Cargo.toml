@@ -1,0 +1,23 @@
+[package]
+name = "mistral-conversations"
+description = "Typed client for the Mistral Conversations API v1 (/v1/conversations), including the SSE event streams"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures-core = "0.3"
+mistral-api = { path = "../mistral-api" }
+percent-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.151"
+
+[dev-dependencies]
+futures-util = "0.3"
+mistral-test-support = { path = "../mistral-test-support" }
+tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util"] }

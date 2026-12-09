@@ -1312,6 +1312,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "mistral-conversations"
+version = "0.2.1"
+dependencies = [
+ "futures-core",
+ "futures-util",
+ "mistral-api",
+ "mistral-test-support",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "mistral-test-support"
 version = "0.2.1"
 dependencies = [
