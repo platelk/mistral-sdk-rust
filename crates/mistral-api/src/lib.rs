@@ -40,6 +40,7 @@ pub mod fim;
 pub mod models;
 pub mod ocr;
 pub mod sse;
+pub mod transcriptions;
 
 pub use admission::Admission;
 pub use client::{Client, ClientBuilder, WallClock};
