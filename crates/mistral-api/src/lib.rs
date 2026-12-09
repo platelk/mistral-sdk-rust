@@ -31,6 +31,7 @@ mod nullable;
 mod retry;
 mod stream;
 
+pub mod batch;
 pub mod chat;
 pub mod classifiers;
 pub mod embeddings;
