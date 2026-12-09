@@ -38,6 +38,7 @@ pub mod billing;
 pub mod chat;
 pub mod classifiers;
 pub mod connectors;
+pub mod datasets;
 pub mod documents;
 pub mod embeddings;
 pub mod evaluations;
