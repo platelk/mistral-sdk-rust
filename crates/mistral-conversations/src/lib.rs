@@ -27,14 +27,18 @@
 //! [`ConversationStream`] of [`ConversationEvent`]s. See [`entries`] for the
 //! entry types shared by inputs, history, messages and outputs, [`events`]
 //! for the stream event types, [`request`] for the request types and
-//! [`response`] for the response types.
+//! [`response`] for the response types. [`agents_v1`] covers the v1 agent
+//! completions (`POST /v1/agents/completions` + stream), which reuse the
+//! chat response and chunk types.
 
+pub mod agents_v1;
 pub mod entries;
 pub mod events;
 mod request;
 mod response;
 mod stream;
 
+pub use agents_v1::{AgentCompletionRequest, AgentsV1};
 pub use entries::{
     AgentHandoffEntry, ContentChunk, Entry, FunctionCallEntry, FunctionResultEntry, MessageContent,
     MessageInputEntry, MessageOutputEntry, ToolExecutionEntry,
