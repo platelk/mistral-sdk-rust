@@ -34,6 +34,7 @@ pub mod deployments;
 pub mod executions;
 pub mod runs_events;
 pub mod schedules;
+pub mod webhooks;
 pub mod wf_v1;
 pub mod whoami;
 pub mod worker_boot;
