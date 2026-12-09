@@ -42,6 +42,7 @@ pub mod logs;
 pub mod models;
 pub mod ocr;
 pub mod optimizations;
+pub mod realtime_sessions;
 pub mod responses;
 pub mod scorers;
 pub mod search_indexes;
