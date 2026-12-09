@@ -35,6 +35,7 @@ pub mod batch;
 pub mod chat;
 pub mod classifiers;
 pub mod embeddings;
+pub mod evaluations;
 pub mod files;
 pub mod fim;
 pub mod libraries;
