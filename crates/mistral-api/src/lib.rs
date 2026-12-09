@@ -51,6 +51,7 @@ pub mod sse;
 pub mod traces;
 pub mod transcriptions;
 pub mod voices;
+pub mod watermarking;
 
 pub use admission::Admission;
 pub use client::{Client, ClientBuilder, WallClock};
