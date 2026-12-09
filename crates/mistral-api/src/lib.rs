@@ -41,6 +41,7 @@ pub mod libraries;
 pub mod models;
 pub mod ocr;
 pub mod responses;
+pub mod scorers;
 pub mod speech;
 pub mod sse;
 pub mod transcriptions;
