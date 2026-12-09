@@ -223,10 +223,12 @@ fn decode<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Error> {
     serde_json::from_slice(body).map_err(|source| Error::Decode { source })
 }
 
-/// The entry point of the v1 agent-completions client.
+/// The entry point of the v1 agents client: completions
+/// (`POST /v1/agents/completions`) and the agent entity CRUD of
+/// [`crate::agents_crud`].
 #[derive(Clone, Debug)]
 pub struct AgentsV1 {
-    client: Client,
+    pub(crate) client: Client,
 }
 
 impl AgentsV1 {
