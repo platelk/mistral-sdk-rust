@@ -44,6 +44,7 @@ pub mod ocr;
 pub mod optimizations;
 pub mod responses;
 pub mod scorers;
+pub mod search_indexes;
 pub mod spans;
 pub mod speech;
 pub mod sse;
