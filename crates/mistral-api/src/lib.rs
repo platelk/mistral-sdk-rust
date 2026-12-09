@@ -34,6 +34,7 @@ mod stream;
 pub mod batch;
 pub mod chat;
 pub mod classifiers;
+pub mod documents;
 pub mod embeddings;
 pub mod files;
 pub mod fim;
