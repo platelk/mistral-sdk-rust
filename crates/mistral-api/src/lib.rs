@@ -38,6 +38,7 @@ pub mod embeddings;
 pub mod files;
 pub mod fim;
 pub mod libraries;
+pub mod logs;
 pub mod models;
 pub mod ocr;
 pub mod optimizations;
