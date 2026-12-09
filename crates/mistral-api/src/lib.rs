@@ -34,6 +34,7 @@ mod stream;
 pub mod chat;
 pub mod embeddings;
 pub mod files;
+pub mod fim;
 pub mod models;
 pub mod ocr;
 pub mod sse;
