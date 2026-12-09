@@ -171,7 +171,8 @@ async fn optional_fields_and_extra_serialise() {
         json!({"type": "object"}),
     )]);
     req.tool_choice = Some(ToolChoice::Auto);
-    req.extra.insert("safe_prompt".to_owned(), json!(true));
+    req.safe_prompt = Some(true);
+    req.extra.insert("future_field".to_owned(), json!(true));
     client(&stub.base_url(), 0)
         .chat()
         .create(&req, &opts())
@@ -191,6 +192,7 @@ async fn optional_fields_and_extra_serialise() {
     );
     assert_eq!(body["tool_choice"], json!("auto"));
     assert_eq!(body["safe_prompt"], json!(true));
+    assert_eq!(body["future_field"], json!(true));
     assert_eq!(
         body["messages"],
         json!([

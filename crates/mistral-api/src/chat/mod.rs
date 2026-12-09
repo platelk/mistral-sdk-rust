@@ -1,26 +1,33 @@
 //! Chat completions (`POST /v1/chat/completions`).
 //!
 //! [`Client::chat`] returns the typed accessor [`Chat`], which builds on
-//! [`Client::send`](crate::Client::send): [`Chat::create`] decodes the
-//! response as [`ChatResponse`], [`Chat::create_json`] parses the first
-//! choice's text as `T`, and [`Chat::create_value`] returns the raw envelope.
-//! [`content_text`] gathers the text of a `message.content` value.
+//! [`Client::send`](crate::Client::send) and [`Client::stream`](crate::Client::stream):
+//! [`Chat::create`] decodes the response as [`ChatResponse`], [`Chat::create_json`]
+//! parses the first choice's text as `T`, [`Chat::create_value`] returns the raw
+//! envelope, and [`Chat::stream`] returns the SSE stream of
+//! [`CompletionChunk`]s. [`content_text`] gathers the text of a
+//! `message.content` value.
 
 mod request;
 mod response;
+mod stream;
 
 pub use request::{
-    ChatRequest, ContentPart, FunctionDef, ImageUrl, Message, MessageContent, ReasoningEffort,
-    ResponseFormat, Tool, ToolChoice,
+    ChatRequest, ContentPart, FunctionDef, GuardrailConfig, ImageUrl, Message, MessageContent,
+    Prediction, PromptMode, ReasoningEffort, ResponseFormat, ServiceTier, Tool, ToolChoice,
 };
 pub use response::{
     Arguments, AssistantMessage, ChatResponse, Choice, FinishReason, FunctionCall, ToolCall,
+};
+pub use stream::{
+    ChatStream, ChoiceLogprobs, ChunkChoice, CompletionChunk, DeltaContent, DeltaContentPart,
+    DeltaMessage, DeltaToolCall, Thinking, TokenLogprob,
 };
 
 use serde::de::Error as _;
 use serde_json::Value;
 
-use crate::{Client, Error, RawRequest, RequestOptions};
+use crate::{Client, Error, RawRequest, RequestOptions, StreamOptions};
 
 /// The endpoint path of chat completions.
 const PATH: &str = "/v1/chat/completions";
@@ -112,6 +119,32 @@ impl Chat<'_> {
         }
         Ok(value)
     }
+
+    /// Sends one streaming chat completion (`POST /v1/chat/completions`
+    /// with `"stream": true`, `Accept: text/event-stream`) and returns the
+    /// SSE stream of [`CompletionChunk`]s. This resolves when the status
+    /// line arrives: with the [`ChatStream`] at a 2xx, or with the [`Error`]
+    /// after the bounded error body of a non-2xx. The stream ends at the
+    /// `data: [DONE]` sentinel or when the response ends.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] as in [`Chat::create`], otherwise any
+    /// [`Error`] of [`Client::stream`](crate::Client::stream) before the
+    /// status line.
+    pub async fn stream(
+        &self,
+        req: &ChatRequest,
+        opts: &StreamOptions,
+    ) -> Result<ChatStream, Error> {
+        let mut body = build_body(req)?;
+        if let Some(object) = body.as_object_mut() {
+            object.insert("stream".to_owned(), Value::Bool(true));
+        }
+        let request = RawRequest::post_json(PATH, body).header("accept", "text/event-stream");
+        let raw = self.client.stream(request, opts).await?;
+        Ok(ChatStream::new(raw))
+    }
 }
 
 /// Gathers the JSON text from a `message.content` value: a string is the
@@ -146,8 +179,9 @@ fn build_body(req: &ChatRequest) -> Result<Value, Error> {
 }
 
 /// The typed field names of [`ChatRequest`], plus `stream`, which is never
-/// sent: an `extra` key naming one of them collides with a typed field.
-const TYPED_FIELDS: [&str; 13] = [
+/// sent by [`Chat::create`] (only [`Chat::stream`] injects it): an `extra`
+/// key naming one of them collides with a typed field.
+const TYPED_FIELDS: [&str; 31] = [
     "model",
     "temperature",
     "messages",
@@ -160,24 +194,42 @@ const TYPED_FIELDS: [&str; 13] = [
     "tools",
     "tool_choice",
     "parallel_tool_calls",
+    "metadata",
+    "presence_penalty",
+    "frequency_penalty",
+    "min_tokens",
+    "repetition_penalty",
+    "top_k",
+    "logprobs",
+    "top_logprobs",
+    "prompt_logprobs",
+    "top_prompt_logprobs",
+    "n",
+    "prediction",
+    "prompt_mode",
+    "guardrails",
+    "prompt_cache_key",
+    "service_tier",
+    "watermarking",
+    "safe_prompt",
     "stream",
 ];
 
-/// Validates a request before any transport call: a non-finite
-/// `temperature`/`top_p`, or an `extra` key naming a typed field (or
-/// `stream`).
+/// Validates a request before any transport call: a non-finite float
+/// field, or an `extra` key naming a typed field (or `stream`).
 fn validate(req: &ChatRequest) -> Result<(), Error> {
-    if let Some(temperature) = req.temperature
-        && !temperature.is_finite()
-    {
-        return Err(Error::InvalidConfig {
-            field: "temperature",
-        });
-    }
-    if let Some(top_p) = req.top_p
-        && !top_p.is_finite()
-    {
-        return Err(Error::InvalidConfig { field: "top_p" });
+    for (field, value) in [
+        ("temperature", req.temperature),
+        ("top_p", req.top_p),
+        ("presence_penalty", req.presence_penalty),
+        ("frequency_penalty", req.frequency_penalty),
+        ("repetition_penalty", req.repetition_penalty),
+    ] {
+        if let Some(value) = value
+            && !value.is_finite()
+        {
+            return Err(Error::InvalidConfig { field });
+        }
     }
     if req
         .extra

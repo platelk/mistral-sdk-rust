@@ -36,6 +36,7 @@ pub mod embeddings;
 pub mod files;
 pub mod models;
 pub mod ocr;
+pub mod sse;
 
 pub use admission::Admission;
 pub use client::{Client, ClientBuilder, WallClock};
