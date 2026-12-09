@@ -45,6 +45,7 @@ pub mod responses;
 pub mod scorers;
 pub mod speech;
 pub mod sse;
+pub mod traces;
 pub mod transcriptions;
 pub mod voices;
 
