@@ -8,7 +8,7 @@
 mod request;
 mod response;
 
-pub use request::{OcrDocument, OcrPages, OcrRequest, TableFormat};
+pub use request::{ConfidenceScoresGranularity, OcrDocument, OcrPages, OcrRequest, TableFormat};
 pub use response::{
     OcrBlock, OcrImage, OcrPage, OcrResponse, OcrTextBlock, OcrUsage, PageDimensions,
 };
@@ -22,12 +22,21 @@ const PATH: &str = "/v1/ocr";
 
 /// The wire names of the typed fields of [`OcrRequest`]; a top-level
 /// `extra` key reusing one of them is rejected before any request.
-const TYPED_KEYS: [&str; 5] = [
+const TYPED_KEYS: [&str; 14] = [
     "model",
     "document",
     "pages",
     "include_image_base64",
     "table_format",
+    "image_limit",
+    "image_min_size",
+    "bbox_annotation_format",
+    "document_annotation_format",
+    "document_annotation_prompt",
+    "extract_header",
+    "extract_footer",
+    "include_blocks",
+    "confidence_scores_granularity",
 ];
 
 impl Client {

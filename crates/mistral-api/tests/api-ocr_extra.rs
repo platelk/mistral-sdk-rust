@@ -86,7 +86,7 @@ async fn wire_key_order_is_model_document_then_optionals_then_extra() {
     req.pages = Some(OcrPages::List(vec![0, 2]));
     req.include_image_base64 = Some(true);
     req.table_format = Some(TableFormat::Html);
-    req.extra.insert("extract_header".to_owned(), json!(true));
+    req.extract_header = Some(true);
     client(&stub.base_url())
         .ocr()
         .process(&req, &opts())
