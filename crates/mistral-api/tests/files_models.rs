@@ -184,6 +184,7 @@ async fn list_sends_query_and_decodes() {
                 page: Some(2),
                 page_size: Some(10),
                 purpose: Some(FilePurpose::Ocr),
+                ..ListFiles::default()
             },
             &opts(),
         )
