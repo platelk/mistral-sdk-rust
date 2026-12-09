@@ -43,6 +43,7 @@ pub mod responses;
 pub mod speech;
 pub mod sse;
 pub mod transcriptions;
+pub mod voices;
 
 pub use admission::Admission;
 pub use client::{Client, ClientBuilder, WallClock};
