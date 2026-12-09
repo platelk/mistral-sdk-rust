@@ -50,6 +50,7 @@ pub mod speech;
 pub mod sse;
 pub mod traces;
 pub mod transcriptions;
+pub mod users;
 pub mod voices;
 
 pub use admission::Admission;
