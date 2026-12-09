@@ -1,6 +1,7 @@
-//! Files (`/v1/files`): multipart upload, list, get, delete, and download
-//! as a [`RawStream`], typed on top of [`Client::send`](crate::Client::send)
-//! and [`Client::stream`](crate::Client::stream).
+//! Files (`/v1/files`): multipart upload, list, get, delete, download
+//! as a [`RawStream`], and signed URLs, typed on top of
+//! [`Client::send`](crate::Client::send) and
+//! [`Client::stream`](crate::Client::stream).
 //!
 //! [`Client::files`] returns the typed accessor [`Files`]. Responses decode
 //! leniently: a missing or `null` field becomes its default, a present field
@@ -76,9 +77,10 @@ impl Files<'_> {
     }
 
     /// Lists files (`GET /v1/files`, safe) with the query params of `query`
-    /// in order `page`, `page_size`, `purpose`, each only when `Some` (no `?`
-    /// when all are `None`), and decodes the response leniently as
-    /// [`FileList`].
+    /// in order `page`, `page_size`, `purpose`, `include_total`, `search`,
+    /// then the repeated `sample_type`, `source` and `mimetypes` values,
+    /// each only when `Some` (no `?` when all are `None`), and decodes the
+    /// response leniently as [`FileList`].
     ///
     /// # Errors
     ///
@@ -94,6 +96,21 @@ impl Files<'_> {
         }
         if let Some(purpose) = &query.purpose {
             req = req.query("purpose", purpose.as_str());
+        }
+        if let Some(include_total) = query.include_total {
+            req = req.query("include_total", include_total.to_string());
+        }
+        if let Some(search) = &query.search {
+            req = req.query("search", search);
+        }
+        for sample_type in query.sample_type.iter().flatten() {
+            req = req.query("sample_type", sample_type);
+        }
+        for source in query.source.iter().flatten() {
+            req = req.query("source", source);
+        }
+        for mimetype in query.mimetypes.iter().flatten() {
+            req = req.query("mimetypes", mimetype);
         }
         let resp = self.client.send(req, opts).await?;
         decode(&resp.body)
@@ -145,6 +162,31 @@ impl Files<'_> {
         let path = format!("{PATH}/{}/content", encode_id(file_id)?);
         self.client.stream(RawRequest::get(path), opts).await
     }
+
+    /// Gets one file's signed URL (`GET /v1/files/{id}/url`, safe) with the
+    /// `expiry` query param (hours, 1–168) only when `Some`, and decodes the
+    /// response leniently as [`SignedUrlResponse`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `file_id` is empty, `.` or `..`, before
+    /// any request; otherwise any [`Error`] of
+    /// [`Client::send`](crate::Client::send), with a 2xx body that is not a
+    /// JSON object mapped to [`Error::Decode`].
+    pub async fn signed_url(
+        &self,
+        file_id: &str,
+        expiry: Option<u32>,
+        opts: &RequestOptions,
+    ) -> Result<SignedUrlResponse, Error> {
+        let path = format!("{PATH}/{}/url", encode_id(file_id)?);
+        let mut req = RawRequest::get(path);
+        if let Some(expiry) = expiry {
+            req = req.query("expiry", expiry.to_string());
+        }
+        let resp = self.client.send(req, opts).await?;
+        decode(&resp.body)
+    }
 }
 
 /// A file to upload: its name on the wire, its bytes, and an optional
@@ -184,6 +226,32 @@ pub struct ListFiles {
     /// The purpose filter.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub purpose: Option<FilePurpose>,
+    /// Whether to include the total count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_total: Option<bool>,
+    /// A substring matched against the filename.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub search: Option<String>,
+    /// The sample types to filter by, sent as repeated `sample_type` params.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample_type: Option<Vec<String>>,
+    /// The sources to filter by, sent as repeated `source` params.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<Vec<String>>,
+    /// The mimetypes to filter by, sent as repeated `mimetypes` params.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mimetypes: Option<Vec<String>>,
+}
+
+/// The response of [`Files::signed_url`], decoded leniently.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SignedUrlResponse {
+    /// The signed URL.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Every other field of the response.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
 }
 
 /// The purpose of an uploaded file: an open string enum, any unknown purpose
