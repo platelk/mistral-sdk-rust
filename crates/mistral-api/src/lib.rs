@@ -32,6 +32,7 @@ mod retry;
 mod stream;
 
 pub mod audio_agents;
+pub mod audio_sessions;
 pub mod batch;
 pub mod billing;
 pub mod chat;
