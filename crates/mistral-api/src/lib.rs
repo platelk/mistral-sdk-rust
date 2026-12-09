@@ -37,6 +37,7 @@ pub mod classifiers;
 pub mod embeddings;
 pub mod files;
 pub mod fim;
+pub mod libraries;
 pub mod models;
 pub mod ocr;
 pub mod responses;
