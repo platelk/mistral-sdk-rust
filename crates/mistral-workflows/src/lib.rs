@@ -29,6 +29,9 @@ pub use temporalio_common;
 pub use temporalio_sdk;
 pub use temporalio_workflow;
 
+pub mod control_plane;
 pub mod wf_v1;
 pub mod whoami;
 pub mod worker_boot;
+
+pub use control_plane::Workflows;
