@@ -32,6 +32,7 @@ mod retry;
 mod stream;
 
 pub mod batch;
+pub mod billing;
 pub mod chat;
 pub mod classifiers;
 pub mod embeddings;
