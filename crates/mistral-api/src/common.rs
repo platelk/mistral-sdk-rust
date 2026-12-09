@@ -185,6 +185,39 @@ impl RawRequest {
         )
     }
 
+    /// A `PATCH` (unsafe: a mutation), no body.
+    #[must_use]
+    pub fn patch(path: impl Into<String>) -> Self {
+        Self::with(
+            reqwest::Method::PATCH,
+            path,
+            RawBody::Empty,
+            Idempotency::Unsafe,
+        )
+    }
+
+    /// A `PATCH` with a JSON body (unsafe: a mutation).
+    #[must_use]
+    pub fn patch_json(path: impl Into<String>, body: Value) -> Self {
+        Self::with(
+            reqwest::Method::PATCH,
+            path,
+            RawBody::Json(body),
+            Idempotency::Unsafe,
+        )
+    }
+
+    /// A `PUT` (unsafe: a mutation), no body.
+    #[must_use]
+    pub fn put(path: impl Into<String>) -> Self {
+        Self::with(
+            reqwest::Method::PUT,
+            path,
+            RawBody::Empty,
+            Idempotency::Unsafe,
+        )
+    }
+
     /// A `POST` with a multipart/form-data body (unsafe: an upload).
     #[must_use]
     pub fn post_multipart(path: impl Into<String>, spec: MultipartSpec) -> Self {
