@@ -387,7 +387,11 @@ pub struct ChatStream {
 }
 
 impl ChatStream {
-    pub(crate) fn new(raw: RawStream) -> Self {
+    /// Wraps a raw SSE response stream, e.g. the one of
+    /// `POST /v1/agents/completions` with `"stream": true`, which carries
+    /// the same [`CompletionChunk`] frames as a streaming chat completion.
+    #[must_use]
+    pub fn new(raw: RawStream) -> Self {
         Self {
             raw,
             decoder: RawSseDecoder::new(),
