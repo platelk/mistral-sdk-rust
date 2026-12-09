@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+futures-core = "0.3"
 mistral-api = { path = "../mistral-api" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.151"
@@ -27,6 +28,7 @@ temporalio-workflow = { version = "=1.2.0", default-features = false }
 temporalio-common = { version = "=1.2.0", default-features = false, features = ["vendored-protox"] }
 
 [dev-dependencies]
+futures-util = "0.3"
 mistral-test-support = { path = "../mistral-test-support" }
 tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util"] }
 serde_json = "1.0.151"

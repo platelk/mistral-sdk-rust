@@ -1338,6 +1338,8 @@ dependencies = [
 name = "mistral-workflows"
 version = "0.2.1"
 dependencies = [
+ "futures-core",
+ "futures-util",
  "mistral-api",
  "mistral-test-support",
  "serde",
