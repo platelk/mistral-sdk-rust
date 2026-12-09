@@ -485,3 +485,41 @@ async fn chat_is_safe_and_retries_server_errors_per_request_options() {
     assert!(matches!(err, Error::Api { status: 503, .. }), "{err:?}");
     assert_eq!(stub.requests().len(), 3);
 }
+
+#[tokio::test]
+async fn assistant_tool_calls_and_parallel_tool_calls_serialize_and_guard_extra() {
+    let stub = StubServer::start(vec![Reply::json(200, envelope(json!("done")))]).await;
+    let c = client(&stub.base_url(), 0);
+    let tc = mistral_api::chat::ToolCall {
+        id: Some("call_1".into()),
+        function: mistral_api::chat::FunctionCall {
+            name: Some("get_card".into()),
+            arguments: Some(mistral_api::chat::Arguments::String(
+                "{\"id\":\"OGN-032\"}".into(),
+            )),
+            extra: serde_json::Map::new(),
+        },
+        extra: serde_json::Map::new(),
+    };
+    let mut req = ChatRequest::new(
+        "mistral-large-latest",
+        vec![
+            Message::user("check OGN-032"),
+            Message::assistant_tool_calls(None, vec![tc]),
+            Message::tool("call_1", "{\"name\":\"Ravenborn Tome\"}"),
+        ],
+    );
+    req.parallel_tool_calls = Some(true);
+    c.chat().create(&req, &opts()).await.unwrap();
+
+    let reqs = stub.requests();
+    let sent = reqs[0].body.as_ref().unwrap();
+    assert_eq!(sent["parallel_tool_calls"], json!(true));
+    assert_eq!(sent["messages"][1]["role"], json!("assistant"));
+    assert_eq!(sent["messages"][1]["tool_calls"][0]["id"], json!("call_1"));
+
+    let mut dup = ChatRequest::new("m", vec![Message::user("hi")]);
+    dup.extra.insert("parallel_tool_calls".into(), json!(false));
+    let err = c.chat().create(&dup, &opts()).await.unwrap_err();
+    assert!(matches!(err, Error::InvalidConfig { field: "extra" }));
+}

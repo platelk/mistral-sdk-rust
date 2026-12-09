@@ -147,7 +147,7 @@ fn build_body(req: &ChatRequest) -> Result<Value, Error> {
 
 /// The typed field names of [`ChatRequest`], plus `stream`, which is never
 /// sent: an `extra` key naming one of them collides with a typed field.
-const TYPED_FIELDS: [&str; 12] = [
+const TYPED_FIELDS: [&str; 13] = [
     "model",
     "temperature",
     "messages",
@@ -159,6 +159,7 @@ const TYPED_FIELDS: [&str; 12] = [
     "stop",
     "tools",
     "tool_choice",
+    "parallel_tool_calls",
     "stream",
 ];
 

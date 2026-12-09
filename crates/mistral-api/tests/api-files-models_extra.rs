@@ -354,3 +354,43 @@ fn known_cards_keep_their_tag_and_unmodelled_fields_land_in_extra() {
     let empty: ModelList = serde_json::from_value(json!({"data": []})).unwrap();
     assert!(empty.data.is_empty() && empty.object.is_none());
 }
+
+#[test]
+fn model_card_resolved_id_covers_base_fine_tuned_and_unknown_variants() {
+    let base_alias: ModelCard = serde_json::from_value(json!({
+        "type": "base",
+        "id": "mistral-large-latest",
+        "name": "mistral-large-2512",
+        "aliases": ["mistral-large-2512"]
+    }))
+    .unwrap();
+    assert_eq!(base_alias.name(), Some("mistral-large-2512"));
+    assert_eq!(base_alias.resolved_id(), Some("mistral-large-2512"));
+
+    let base_self: ModelCard = serde_json::from_value(json!({
+        "type": "base",
+        "id": "mistral-small-2506",
+        "name": "mistral-small-2506",
+        "aliases": ["mistral-small-latest"]
+    }))
+    .unwrap();
+    assert_eq!(base_self.resolved_id(), Some("mistral-small-2506"));
+
+    let display_title: ModelCard = serde_json::from_value(json!({
+        "type": "base",
+        "id": "voxtral-mini-2507",
+        "name": "Voxtral Mini",
+        "aliases": []
+    }))
+    .unwrap();
+    assert_eq!(display_title.resolved_id(), None);
+
+    let untagged: ModelCard = serde_json::from_value(json!({
+        "id": "codestral-latest",
+        "name": "codestral-2508",
+        "aliases": ["codestral-2508", "mistral-code-latest"]
+    }))
+    .unwrap();
+    assert!(matches!(untagged, ModelCard::Unknown(_)));
+    assert_eq!(untagged.resolved_id(), Some("codestral-2508"));
+}

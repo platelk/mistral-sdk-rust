@@ -84,6 +84,9 @@ pub struct ChatRequest {
     /// The tool choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_choice: Option<ToolChoice>,
+    /// Whether the model may emit multiple tool calls in a single turn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parallel_tool_calls: Option<bool>,
     /// Extra fields the crate does not model, flattened last. A key that
     /// names a typed field of this request (or `stream`) is
     /// `Error::InvalidConfig { field: "extra" }` before any request.
@@ -108,6 +111,7 @@ impl ChatRequest {
             stop: None,
             tools: None,
             tool_choice: None,
+            parallel_tool_calls: None,
             extra: Map::new(),
         }
     }
@@ -175,6 +179,17 @@ impl Message {
         Self::Assistant {
             content: Some(content.into()),
             tool_calls: None,
+            extra: Map::new(),
+        }
+    }
+
+    /// An assistant message that requests one or more tool calls (with optional
+    /// accompanying text), for replaying multi-turn tool loops.
+    #[must_use]
+    pub fn assistant_tool_calls(content: Option<String>, tool_calls: Vec<ToolCall>) -> Self {
+        Self::Assistant {
+            content,
+            tool_calls: Some(tool_calls),
             extra: Map::new(),
         }
     }
