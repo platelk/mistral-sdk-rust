@@ -9,7 +9,7 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 
-use crate::{Client, Error, RawRequest, RequestOptions, Usage};
+use crate::{Client, Error, Nullable, RawRequest, RequestOptions, Usage};
 
 /// The endpoint path.
 const PATH: &str = "/v1/embeddings";
@@ -20,7 +20,14 @@ const CHUNK: usize = 64;
 
 /// The wire names of the typed fields of [`EmbeddingRequest`]; a top-level
 /// `extra` key reusing one of them is rejected before any request.
-const TYPED_KEYS: [&str; 4] = ["model", "input", "output_dimension", "output_dtype"];
+const TYPED_KEYS: [&str; 6] = [
+    "model",
+    "input",
+    "metadata",
+    "output_dimension",
+    "output_dtype",
+    "encoding_format",
+];
 
 impl Client {
     /// The typed accessor of the embeddings endpoint.
@@ -156,12 +163,18 @@ pub struct EmbeddingRequest {
     pub model: String,
     /// The text to embed: one string or a list of strings.
     pub input: EmbeddingInput,
+    /// Free-form metadata attached to the request.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub metadata: Nullable<Map<String, Value>>,
     /// The output dimension, when the model supports it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output_dimension: Option<u32>,
     /// The output dtype.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output_dtype: Option<OutputDtype>,
+    /// The encoding format of the embeddings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encoding_format: Option<EncodingFormat>,
     /// Every other field of the request body, flattened last.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -174,8 +187,10 @@ impl EmbeddingRequest {
         Self {
             model: model.into(),
             input,
+            metadata: Nullable::Absent,
             output_dimension: None,
             output_dtype: None,
+            encoding_format: None,
             extra: Map::new(),
         }
     }
@@ -190,6 +205,39 @@ pub enum EmbeddingInput {
     One(String),
     /// Many texts.
     Many(Vec<String>),
+}
+
+/// The `encoding_format` of an [`EmbeddingRequest`]: an open string enum,
+/// any unknown format kept verbatim in [`EncodingFormat::Unknown`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EncodingFormat {
+    /// `"float"`.
+    Float,
+    /// `"base64"`.
+    Base64,
+    /// Any other format string, serialised verbatim.
+    Unknown(String),
+}
+
+impl Serialize for EncodingFormat {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Float => serializer.serialize_str("float"),
+            Self::Base64 => serializer.serialize_str("base64"),
+            Self::Unknown(value) => serializer.serialize_str(value),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for EncodingFormat {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Ok(match value.as_str() {
+            "float" => Self::Float,
+            "base64" => Self::Base64,
+            _ => Self::Unknown(value),
+        })
+    }
 }
 
 /// The `output_dtype` of an [`EmbeddingRequest`]: an open string enum, any

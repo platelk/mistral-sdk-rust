@@ -4,6 +4,9 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use crate::Nullable;
+use crate::chat::ResponseFormat;
+
 /// A request of `POST /v1/ocr`. Serialised key order is `model`,
 /// `document`, then the optional fields (`pages`, `include_image_base64`,
 /// `table_format`, each omitted when `None`), then the flattened `extra`
@@ -23,6 +26,33 @@ pub struct OcrRequest {
     /// The table format of the extracted tables.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub table_format: Option<TableFormat>,
+    /// The maximum number of images to extract.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub image_limit: Nullable<u32>,
+    /// The minimum size of images to extract, in pixels.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub image_min_size: Nullable<u32>,
+    /// The response format of the bounding-box annotations.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub bbox_annotation_format: Nullable<ResponseFormat>,
+    /// The response format of the document annotations.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub document_annotation_format: Nullable<ResponseFormat>,
+    /// The prompt for the document annotations.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub document_annotation_prompt: Nullable<String>,
+    /// Whether to extract the header of each page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extract_header: Option<bool>,
+    /// Whether to extract the footer of each page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extract_footer: Option<bool>,
+    /// Whether to include the extracted blocks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_blocks: Option<bool>,
+    /// The granularity of the confidence scores.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub confidence_scores_granularity: Nullable<ConfidenceScoresGranularity>,
     /// Extra fields the crate does not model, flattened last. A key that
     /// names a typed field of this request is
     /// `Error::InvalidConfig { field: "extra" }` before any request.
@@ -41,6 +71,15 @@ impl OcrRequest {
             pages: None,
             include_image_base64: None,
             table_format: None,
+            image_limit: Nullable::Absent,
+            image_min_size: Nullable::Absent,
+            bbox_annotation_format: Nullable::Absent,
+            document_annotation_format: Nullable::Absent,
+            document_annotation_prompt: Nullable::Absent,
+            extract_header: None,
+            extract_footer: None,
+            include_blocks: None,
+            confidence_scores_granularity: Nullable::Absent,
             extra: Map::new(),
         }
     }
@@ -158,6 +197,47 @@ impl<'de> Deserialize<'de> for OcrDocument {
             },
             _ => Ok(Self::Unknown(value)),
         }
+    }
+}
+
+/// The granularity of the confidence scores: an open string enum, any
+/// unknown granularity kept verbatim in
+/// [`ConfidenceScoresGranularity::Unknown`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConfidenceScoresGranularity {
+    /// `"word"`.
+    Word,
+    /// `"page"`.
+    Page,
+    /// `"block"`.
+    Block,
+    /// Any other granularity string, serialised verbatim.
+    Unknown(String),
+}
+
+impl Serialize for ConfidenceScoresGranularity {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match self {
+            Self::Word => serializer.serialize_str("word"),
+            Self::Page => serializer.serialize_str("page"),
+            Self::Block => serializer.serialize_str("block"),
+            Self::Unknown(value) => serializer.serialize_str(value),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ConfidenceScoresGranularity {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Ok(match value.as_str() {
+            "word" => Self::Word,
+            "page" => Self::Page,
+            "block" => Self::Block,
+            _ => Self::Unknown(value),
+        })
     }
 }
 

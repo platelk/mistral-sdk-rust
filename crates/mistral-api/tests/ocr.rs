@@ -78,7 +78,7 @@ async fn process_sends_document_url_request() {
     req.pages = Some(OcrPages::List(vec![0, 2]));
     req.include_image_base64 = Some(true);
     req.table_format = Some(TableFormat::Markdown);
-    req.extra.insert("extract_header".to_owned(), json!(true));
+    req.extract_header = Some(true);
     client(&stub.base_url(), 0)
         .ocr()
         .process(&req, &opts())
