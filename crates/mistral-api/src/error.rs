@@ -120,6 +120,14 @@ pub enum Error {
         /// What was wrong with the frame.
         reason: String,
     },
+
+    /// A realtime WebSocket call failed: the handshake, the transport, or
+    /// the server closed the connection at an unexpected point.
+    #[error("websocket error: {reason}")]
+    WebSocket {
+        /// What went wrong.
+        reason: String,
+    },
 }
 
 impl Error {

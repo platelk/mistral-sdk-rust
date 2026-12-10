@@ -109,6 +109,26 @@ impl Client {
         &self.0.base_url
     }
 
+    /// The validated base URL, for the realtime WebSocket clients.
+    pub(crate) fn base(&self) -> &Url {
+        &self.0.base
+    }
+
+    /// The API key, for the WebSocket handshake's `Authorization` header.
+    pub(crate) fn api_key(&self) -> &ApiKey {
+        &self.0.api_key
+    }
+
+    /// The configured user agent, for the WebSocket handshake.
+    pub(crate) fn user_agent(&self) -> &str {
+        &self.0.user_agent
+    }
+
+    /// The configured per-call timeout, also bounding WebSocket reads.
+    pub(crate) fn timeout(&self) -> Duration {
+        self.0.timeout
+    }
+
     /// Sends one request through the retry loop and reads the whole response
     /// body.
     ///
