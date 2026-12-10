@@ -24,6 +24,14 @@ expect_used = "deny"
 items_after_statements = "allow"
 duration_suboptimal_units = "allow"
 
+[features]
+# Structured outputs: `Chat::parse` / `Chat::parse_stream` generate a strict
+# `json_schema` response format from `T: schemars::JsonSchema`. Off by
+# default; the gates pipeline builds and tests it explicitly.
+schemars = ["dep:schemars"]
+# OpenTelemetry spans for every request (W2-5); off by default.
+otel = ["dep:opentelemetry", "dep:opentelemetry_sdk"]
+
 [dependencies]
 # rustls with the platform verifier: no native-tls, no C toolchain.
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "multipart", "stream", "rustls"] }
@@ -58,10 +66,8 @@ url = "2.5.8"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 rustls = "0.23.46"
 rustls-platform-verifier = "0.7.1"
-
-[features]
-# OpenTelemetry spans for every request (W2-5); off by default.
-otel = ["dep:opentelemetry", "dep:opentelemetry_sdk"]
+# JSON Schema generation for the structured-outputs helpers (feature `schemars`).
+schemars = { version = "1", optional = true, features = ["derive"] }
 
 [dev-dependencies]
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "test-util", "net"] }

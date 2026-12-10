@@ -12,6 +12,12 @@ mod request;
 mod response;
 mod stream;
 
+#[cfg(feature = "schemars")]
+mod parse;
+
+#[cfg(feature = "schemars")]
+pub use parse::{ParsedAssistantMessage, ParsedChatResponse, ParsedChoice};
+
 pub use request::{
     ChatRequest, ContentPart, FunctionDef, GuardrailConfig, ImageUrl, Message, MessageContent,
     Prediction, PromptMode, ReasoningEffort, ResponseFormat, ServiceTier, Tool, ToolChoice,

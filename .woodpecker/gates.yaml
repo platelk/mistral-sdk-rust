@@ -33,8 +33,11 @@ steps:
       - cargo clippy --workspace --all-targets -- -D warnings
       # The optional `otel` feature (W2-5 tracing) is off by default.
       - cargo clippy -p mistral-api --all-targets --features otel -- -D warnings
+      # The optional `schemars` feature (structured outputs) is off by default.
+      - cargo clippy -p mistral-api --all-targets --features schemars -- -D warnings
       # Free clippy's artifacts before the test build to stay under 6 Gi.
       - cargo clean
       - cargo test --workspace
       - cargo test -p mistral-api --features otel
+      - cargo test -p mistral-api --features schemars
       - du -sh target
