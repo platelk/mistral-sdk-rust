@@ -38,8 +38,14 @@ tracing = "0.1.44"
 # jiff parses the HTTP-date form of Retry-After and reads the clock in the
 # retry loop.
 jiff = "0.2.35"
-# fastrand draws the full-jitter sample of the backoff.
+# fastrand draws the full-jitter sample of the backoff and the random
+# traceparent ids.
 fastrand = "2.5"
+# The default telemetry redaction policy scrubs token patterns.
+regex = "1.13"
+# OpenTelemetry tracing (feature `otel`, off by default): W2-5.
+opentelemetry = { version = "0.33", optional = true }
+opentelemetry_sdk = { version = "0.33", optional = true, features = ["rt-tokio"] }
 base64 = "0.22.1"
 bytes = "1"
 futures-core = "0.3"
@@ -53,8 +59,14 @@ tokio-tungstenite = { version = "0.30.0", default-features = false, features = [
 rustls = "0.23.46"
 rustls-platform-verifier = "0.7.1"
 
+[features]
+# OpenTelemetry spans for every request (W2-5); off by default.
+otel = ["dep:opentelemetry", "dep:opentelemetry_sdk"]
+
 [dev-dependencies]
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "test-util", "net"] }
+# The otel feature tests build an in-memory SDK provider.
+opentelemetry_sdk = { version = "0.33", features = ["rt-tokio", "testing"] }
 futures-util = "0.3"
 bytes = "1"
 serde = { version = "1", features = ["derive"] }

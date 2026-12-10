@@ -31,7 +31,10 @@ steps:
       - rustup component add rustfmt clippy
       - cargo fmt --all -- --check
       - cargo clippy --workspace --all-targets -- -D warnings
+      # The optional `otel` feature (W2-5 tracing) is off by default.
+      - cargo clippy -p mistral-api --all-targets --features otel -- -D warnings
       # Free clippy's artifacts before the test build to stay under 6 Gi.
       - cargo clean
       - cargo test --workspace
+      - cargo test -p mistral-api --features otel
       - du -sh target

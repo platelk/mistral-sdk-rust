@@ -1,6 +1,7 @@
 //! The client: configuration, URL construction, and the send/stream retry
 //! loops.
 
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,8 +20,12 @@ use crate::common::{
     read_capped, read_up_to, response_headers, validate_headers,
 };
 use crate::error::{Error, lossy_body};
+#[cfg(feature = "otel")]
+use crate::observability::otel::Tracing;
+use crate::observability::redaction::{RedactionPolicy, default_redaction_policy};
 use crate::retry::{self, RetryKind, Retryable};
 use crate::stream::RawStream;
+use crate::traceparent::{self, Traceparent, TraceparentMode};
 
 /// The default API base URL.
 pub(crate) const DEFAULT_BASE_URL: &str = "https://api.mistral.ai";
@@ -55,6 +60,7 @@ impl std::fmt::Debug for Client {
             .field("max_body_bytes", &self.0.max_body_bytes)
             .field("admission", &self.0.admission.is_some())
             .field("user_agent", &self.0.user_agent)
+            .field("traceparent_mode", &self.0.traceparent_mode)
             .finish_non_exhaustive()
     }
 }
@@ -71,6 +77,10 @@ struct Inner {
     max_body_bytes: usize,
     user_agent: String,
     wall_clock: WallClock,
+    traceparent_mode: TraceparentMode,
+    redaction: Arc<dyn RedactionPolicy>,
+    #[cfg(feature = "otel")]
+    tracing: Option<Tracing>,
 }
 
 impl Inner {
@@ -203,6 +213,18 @@ impl Client {
         &self.0.base_url
     }
 
+    /// Redacts a telemetry attribute map with the configured
+    /// [`RedactionPolicy`](crate::observability::redaction::RedactionPolicy);
+    /// the same policy is applied to OpenTelemetry span attributes when the
+    /// `otel` feature tracing is enabled.
+    #[must_use]
+    pub fn redact_attributes(
+        &self,
+        attributes: &BTreeMap<String, String>,
+    ) -> BTreeMap<String, String> {
+        self.0.redaction.redact_attributes(attributes)
+    }
+
     /// The validated base URL, for the realtime WebSocket clients.
     pub(crate) fn base(&self) -> &Url {
         &self.0.base
@@ -242,6 +264,10 @@ impl Client {
         let max_retries = self.max_retries(opts.max_retries)?;
         let authorization = self.authorization_header().await?;
         let prepared = self.prepare(&req, authorization)?;
+        #[cfg(feature = "otel")]
+        let mut span = self.0.tracing.as_ref().map(|tracing| {
+            tracing.start_span_with(req.method.as_str(), &req.path, &self.0.redaction)
+        });
         let mut attempts: u32 = 0;
         loop {
             attempts += 1;
@@ -251,10 +277,26 @@ impl Client {
             // and dropped before any backoff sleep.
             drop(permit);
             match attempt {
-                Attempt::Responded(resp) => return Ok(resp),
-                Attempt::Final(err) | Attempt::Ambiguous(err) => return Err(err),
+                Attempt::Responded(resp) => {
+                    #[cfg(feature = "otel")]
+                    if let Some(span) = span.as_mut() {
+                        span.set_status_code(resp.status);
+                    }
+                    return Ok(resp);
+                }
+                Attempt::Final(err) | Attempt::Ambiguous(err) => {
+                    #[cfg(feature = "otel")]
+                    if let Some(span) = span.as_mut() {
+                        span.record_error(&err.to_string());
+                    }
+                    return Err(err);
+                }
                 Attempt::Retry(retryable) => {
                     if let Some(err) = self.retry_or_sleep(retryable, attempts, max_retries).await {
+                        #[cfg(feature = "otel")]
+                        if let Some(span) = span.as_mut() {
+                            span.record_error(&err.to_string());
+                        }
                         return Err(err);
                     }
                 }
@@ -283,6 +325,10 @@ impl Client {
         };
         let authorization = self.authorization_header().await?;
         let prepared = self.prepare(&req, authorization)?;
+        #[cfg(feature = "otel")]
+        let mut span = self.0.tracing.as_ref().map(|tracing| {
+            tracing.start_span_with(req.method.as_str(), &req.path, &self.0.redaction)
+        });
         let mut attempts: u32 = 0;
         loop {
             attempts += 1;
@@ -291,16 +337,28 @@ impl Client {
             match classified {
                 // The permit is released when the status line arrives.
                 Classified::Success(resp) => {
+                    #[cfg(feature = "otel")]
+                    if let Some(span) = span.as_mut() {
+                        span.set_status_code(resp.status().as_u16());
+                    }
                     drop(permit);
                     return Ok(RawStream::new(resp, idle));
                 }
                 Classified::Final(err) | Classified::Ambiguous(err) => {
+                    #[cfg(feature = "otel")]
+                    if let Some(span) = span.as_mut() {
+                        span.record_error(&err.to_string());
+                    }
                     drop(permit);
                     return Err(err);
                 }
                 Classified::Retry(retryable) => {
                     drop(permit);
                     if let Some(err) = self.retry_or_sleep(retryable, attempts, max_retries).await {
+                        #[cfg(feature = "otel")]
+                        if let Some(span) = span.as_mut() {
+                            span.record_error(&err.to_string());
+                        }
                         return Err(err);
                     }
                 }
@@ -356,10 +414,59 @@ impl Client {
                 pairs.append_pair(key, value);
             }
         }
-        let headers = validate_headers(&req.headers)?;
+        let mut headers = validate_headers(&req.headers)?;
+        // W3C traceparent injection (W2-5, matching client-python's
+        // TraceparentInjectionHook): a caller-set `traceparent` header
+        // always wins; otherwise a sampled one is injected per the mode,
+        // on execute paths also into the JSON body field.
+        let execute = traceparent::is_execute_path(path);
+        let applies = match self.0.traceparent_mode {
+            TraceparentMode::Off => false,
+            TraceparentMode::ExecuteOnly => execute,
+            TraceparentMode::All => true,
+        };
+        let header_traceparent = req
+            .headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case("traceparent"))
+            .map(|(_, value)| value.clone());
+        let body_traceparent = match &req.body {
+            RawBody::Json(value) => value
+                .get("traceparent")
+                .and_then(|value| value.as_str())
+                .map(str::to_owned),
+            _ => None,
+        };
+        // The body param is authoritative, then the header (client-python).
+        let caller_traceparent = body_traceparent.or_else(|| header_traceparent.clone());
+        let injected = applies.then(|| {
+            caller_traceparent
+                .clone()
+                .unwrap_or_else(|| Traceparent::new_sampled().to_string())
+        });
+        if let (Some(traceparent), None) = (&injected, &header_traceparent) {
+            headers.push((
+                reqwest::header::HeaderName::from_static("traceparent"),
+                HeaderValue::from_str(traceparent).map_err(|_| Error::InvalidConfig {
+                    field: "traceparent",
+                })?,
+            ));
+        }
+        let body = match (&req.body, injected.as_deref(), execute) {
+            (RawBody::Json(value), Some(traceparent), true) => {
+                let mut value = value.clone();
+                if let Some(obj) = value.as_object_mut()
+                    && !obj.contains_key("traceparent")
+                {
+                    obj.insert("traceparent".to_owned(), traceparent.into());
+                }
+                RawBody::Json(value)
+            }
+            _ => req.body.clone(),
+        };
         // A multipart body is encoded once per call (stable boundary), so a
         // retried attempt resends identical bytes.
-        let multipart = match &req.body {
+        let multipart = match &body {
             RawBody::Multipart(spec) => {
                 let (bytes, content_type) = multipart_body(spec, &gen_boundary())?;
                 Some((bytes, content_type))
@@ -371,7 +478,7 @@ impl Client {
             headers,
             authorization,
             method: req.method.clone(),
-            body: req.body.clone(),
+            body,
             multipart,
             idempotency: req.idempotency,
         })
@@ -694,6 +801,10 @@ pub struct ClientBuilder {
     allow_insecure_http: bool,
     user_agent: String,
     wall_clock: WallClock,
+    traceparent_mode: TraceparentMode,
+    redaction: Arc<dyn RedactionPolicy>,
+    #[cfg(feature = "otel")]
+    tracing: Option<Tracing>,
 }
 
 impl std::fmt::Debug for ClientBuilder {
@@ -706,6 +817,7 @@ impl std::fmt::Debug for ClientBuilder {
             .field("max_body_bytes", &self.max_body_bytes)
             .field("allow_insecure_http", &self.allow_insecure_http)
             .field("user_agent", &self.user_agent)
+            .field("traceparent_mode", &self.traceparent_mode)
             .finish_non_exhaustive()
     }
 }
@@ -722,6 +834,10 @@ impl ClientBuilder {
             allow_insecure_http: false,
             user_agent: format!("mistral-sdk-rust/{}", env!("CARGO_PKG_VERSION")),
             wall_clock: jiff::Timestamp::now,
+            traceparent_mode: TraceparentMode::default(),
+            redaction: default_redaction_policy(),
+            #[cfg(feature = "otel")]
+            tracing: None,
         }
     }
 
@@ -782,6 +898,36 @@ impl ClientBuilder {
     #[must_use]
     pub fn user_agent(mut self, user_agent: impl Into<String>) -> Self {
         self.user_agent = user_agent.into();
+        self
+    }
+
+    /// Sets the W3C `traceparent` injection mode (default
+    /// [`TraceparentMode::ExecuteOnly`], matching `client-python`: a sampled
+    /// `traceparent` header — and JSON body field on workflow execute
+    /// requests — is sent so worker traces are recorded; a caller-set
+    /// `traceparent` header on the request always wins).
+    #[must_use]
+    pub fn traceparent_mode(mut self, mode: TraceparentMode) -> Self {
+        self.traceparent_mode = mode;
+        self
+    }
+
+    /// Sets the redaction policy applied to telemetry attributes (default:
+    /// [`default_redaction_policy`]). Only attributes that survive the
+    /// policy are set on OpenTelemetry spans (feature `otel`).
+    #[must_use]
+    pub fn redaction(mut self, policy: Arc<dyn RedactionPolicy>) -> Self {
+        self.redaction = policy;
+        self
+    }
+
+    /// Enables OpenTelemetry tracing: one span per request, named
+    /// `"{METHOD} {path}"`, with attributes passed through the redaction
+    /// policy. Requires the `otel` feature.
+    #[cfg(feature = "otel")]
+    #[must_use]
+    pub fn tracing(mut self, tracing: Tracing) -> Self {
+        self.tracing = Some(tracing);
         self
     }
 
@@ -873,6 +1019,10 @@ impl ClientBuilder {
             max_body_bytes: self.max_body_bytes,
             user_agent: self.user_agent,
             wall_clock: self.wall_clock,
+            traceparent_mode: self.traceparent_mode,
+            redaction: self.redaction,
+            #[cfg(feature = "otel")]
+            tracing: self.tracing,
         })))
     }
 }
