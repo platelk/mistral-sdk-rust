@@ -1,10 +1,11 @@
 //! The workflows deployments endpoints, mirroring
 //! `mistralai/client/deployments.py`: `GET/POST /v1/workflows/deployments`,
 //! `GET/PATCH/DELETE /v1/workflows/deployments/{name}`, `POST
-//! .../{name}/stop|start|restart|unharden`, `GET .../workers`, `GET/POST
-//! .../archive`, `GET .../logs` and the SSE `GET .../logs/stream`. The
-//! methods hang off [`Workflows`](crate::control_plane::Workflows) and go
-//! through [`mistral_api::Client::send`] / [`mistral_api::Client::stream`].
+//! .../{name}/stop|start|restart|unharden`, `GET .../workers`, `GET
+//! .../{name}/archive`, `POST .../archives`, `GET .../logs` and the SSE
+//! `GET .../logs/stream`. The methods hang off
+//! [`Workflows`](crate::control_plane::Workflows) and go through
+//! [`mistral_api::Client::send`] / [`mistral_api::Client::stream`].
 
 pub mod types;
 
@@ -393,8 +394,11 @@ impl Workflows {
         decode(&response.body)
     }
 
-    /// Creates an archive upload for one deployment (`POST
-    /// /v1/workflows/deployments/{name}/archive`, 201).
+    /// Creates an archive upload (`POST
+    /// /v1/workflows/deployments/archives`, 201). The deployment name is
+    /// not part of the path: the collection-level endpoint takes the
+    /// tarball size in the body, matching `client-python`
+    /// `create_deployment_archive`.
     ///
     /// # Errors
     ///
@@ -402,16 +406,14 @@ impl Workflows {
     /// keys.
     pub async fn create_deployment_archive(
         &self,
-        name: &str,
         req: &CreateDeploymentArchiveRequest,
         opts: &RequestOptions,
     ) -> Result<DeploymentArchiveUploadResponse, Error> {
-        let id = encode_segment(name, "name")?;
         let body = build_body(req, &req.extra, &ARCHIVE_TYPED_KEYS)?;
         let response = self
             .client()
             .send(
-                RawRequest::post_json(format!("{PATH}/{id}/archive"), body),
+                RawRequest::post_json(format!("{PATH}/archives"), body),
                 opts,
             )
             .await?;

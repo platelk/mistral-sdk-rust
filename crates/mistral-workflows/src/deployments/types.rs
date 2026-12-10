@@ -151,7 +151,7 @@ pub struct UpdateDeploymentRequest {
     pub extra: Map<String, Value>,
 }
 
-/// The body of `POST /v1/workflows/deployments/{name}/archive`
+/// The body of `POST /v1/workflows/deployments/archives`
 /// (`CreateDeploymentArchiveRequest`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CreateDeploymentArchiveRequest {
@@ -372,7 +372,8 @@ pub struct DeploymentArchiveResponse {
     pub extra: Map<String, Value>,
 }
 
-/// The response of `POST .../archive` (`DeploymentArchiveUploadResponse`).
+/// The response of `POST /v1/workflows/deployments/archives`
+/// (`DeploymentArchiveUploadResponse`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct DeploymentArchiveUploadResponse {
     /// The archive id.
