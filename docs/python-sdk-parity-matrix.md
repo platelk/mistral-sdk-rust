@@ -1,11 +1,11 @@
 # Python SDK parity matrix — `mistralai/client-python` v3.11.0 vs `mistral-sdk-rust`
 
-Status: Unit 1 deliverable of plan `1bcf1918-0490-5c6d-9ea6-55bb2ca023ba` (team `v2-mistral-sdk`), audited run 1 (2026-12-09); **coverage column refreshed run 15 (2026-12-10) against `main` @ `f7ec62d`** after PRs #6–#50 landed.
+Status: Unit 1 deliverable of plan `1bcf1918-0490-5c6d-9ea6-55bb2ca023ba` (team `v2-mistral-sdk`), audited run 1 (2026-12-09); **coverage column refreshed run 19 (2026-12-10) against `main` @ `0ded8ae`** after PRs #6–#53 landed.
 
 Sources:
 
 - Reference (read-only): `/opt/team/work/client-python` = `mistralai/client-python` @ `5af31d9b`, `src/mistralai/_version.py` = **3.11.0**. 70 files in `src/mistralai/client/` (51 with endpoints, ~586 `path=` call sites incl. async + `#stream` variants), 1259 generated models in `client/models/`.
-- Target: `/opt/team/work/mistral-sdk-rust` = `platelk/mistral-sdk-rust` @ `9eb9139` (run 16 refresh), workspace version **0.2.1**, crates `mistral-api`, `mistral-agents`, `mistral-conversations`, `mistral-workflows`, `mistral-test-support`.
+- Target: `/opt/team/work/mistral-sdk-rust` = `platelk/mistral-sdk-rust` @ `0ded8ae` (run 19 refresh), workspace version **0.2.1**, crates `mistral-api`, `mistral-agents`, `mistral-conversations`, `mistral-workflows`, `mistral-test-support`.
 
 Method: every client module's endpoints extracted (`def <name>` + `method=`/`path=`/`operation_id=` in `_build_request`), cross-checked against the Rust crates' typed surface (grep of `PATH` consts, `RawRequest::*`, `pub async fn`, request/response struct fields). Each module classified and prioritized. Async (`*_async`) variants mirror the sync method and are not listed separately.
 
@@ -14,7 +14,7 @@ Method: every client module's endpoints extracted (`def <name>` + `method=`/`pat
 - **Status** — `Complete`: every endpoint + request/response fields typed in Rust. `Partial`: endpoint(s) exist but fields/endpoints are missing (gaps listed). `Missing`: no typed Rust surface; reachable only through the untyped `Client::send(RawRequest)` / `Client::stream(RawRequest)` escape hatch (WebSocket surfaces have no path at all). `In flight`: implemented on an open PR, not yet merged.
 - **Priority** — `P0`: AxiomRift / Hivemind-V2 consumer surfaces (chat, models, files, embeddings, ocr, agents, conversations, workflows incl. executions/runs/events/schedules/deployments, responses). `P1`: core platform APIs (batch, fim, classifiers/moderation, jobs, libraries/documents/rag/search-indexes, audio/speech/transcriptions, webhooks, connectors, observability logs/spans/traces, triggers, accesses). `P2`: specialized/admin (billing, users, service accounts, skills, prompts, voices, realtime, watermarking, evaluations, datasets, optimizations).
 
-## Executive summary (refreshed run 15, main @ f7ec62d)
+## Executive summary (refreshed run 19, main @ 0ded8ae)
 
 | # | Python module | Class | Status | Priority | Endpoints | Rust coverage |
 |---|---|---|---|---|---|---|
@@ -35,7 +35,7 @@ Method: every client module's endpoints extracted (`def <name>` + `method=`/`pat
 | 15 | workflows_events.py | WorkflowsEvents | Complete | P0 | 2 | `mistral-workflows::runs_events` (SSE stream + list) |
 | 16 | workflows_runs.py | WorkflowsRuns | Complete | P0 | 3 | `mistral-workflows::runs_events` |
 | 17 | executions.py | Executions | Complete | P0 | 17 | `mistral-workflows::executions` (17 fns incl. SSE stream + logs) |
-| 18 | triggers.py | Triggers | In flight | P1 | 5 | PR #28 branch `feat/v2-mistral-sdk-triggers` (5 fns, local gates green); CI pipeline 62 FAIL — awaiting Kevin answer `ci-pipeline-62-failed-2100` |
+| 18 | triggers.py | Triggers | Complete | P1 | 5 | `mistral-workflows::triggers` (PR #28, merged 0ded8ae): create/list/get/delete + `/{id}/events` |
 | 19 | batch.py + jobs.py | Batch/Jobs | Complete | P1 | 5 | `mistral-api::batch` (jobs.py aliases `/v1/batch/jobs*`) (PR #17) |
 | 20 | schedules.py | Schedules | Complete | P0 | 8 | `mistral-workflows::schedules` (8 fns) |
 | 21 | optimizations.py | Optimizations | Complete | P1 | 3 | `mistral-api::optimizations` (PR #31) |
@@ -71,20 +71,22 @@ Method: every client module's endpoints extracted (`def <name>` + `method=`/`pat
 
 Excluded as SDK infrastructure (not API surface): `basesdk.py`, `httpclient.py`, `sdk.py`, `sdkconfiguration.py`, `_hooks/`, `_version.py`, `errors/`, `types/`, `utils/`, `models/` (generated types), `__init__.py`. `beta.py` / `beta_context.py` are namespace containers (agents/context/prompts).
 
-**Totals (run 16, main @ 9eb9139):** 50 API module groups, ~230 distinct endpoints. **Complete: 49. In flight: 1 (triggers, PR #28). Partial: 0. Missing: 0.**
+**Totals (run 19, main @ 0ded8ae):** 50 API module groups, ~230 distinct endpoints. **Complete: 50. In flight: 0. Partial: 0. Missing: 0.**
 
-## Current Rust coverage (main @ 9eb9139, run 16)
+## Current Rust coverage (main @ 0ded8ae, run 19)
 
 - `mistral-api` (35 modules): chat (typed SSE), responses, fim, embeddings, models, ocr, files, batch, classifiers, connectors, datasets, documents, evaluations, ingestion_pipelines, libraries, logs, optimizations, prompts, realtime_sessions, realtime_ws (PR #52), scorers, search_indexes, service_accounts, skills, spans, speech, traces, transcriptions, users, voices, watermarking, audio_agents, audio_sessions, billing + generic `Client::send(RawRequest)` / `Client::stream(RawRequest)` escape hatch + `mistral-api::sse` (`RawSseDecoder`/`SseDecoder<T>`); `mistral-test-support::StubServer` contract tests per endpoint.
 - `mistral-conversations`: all 11 `/v1/conversations*` (3 SSE streams), `agents_v1` (`/v1/agents/completions` + stream), `agents_crud` (12 `/v1/agents*` CRUD/version/alias).
 - `mistral-agents`: `/v2/agents/agents`, `/v2/agents/sessions*` incl. callbacks, `sse` re-export.
-- `mistral-workflows`: control_plane (12), executions (17), deployments (14), schedules (8), runs_events (runs 3 + events 2 + metrics 1), webhooks (5), whoami, worker_boot, `wf_v1` codec.
-- ~54 distinct `/v1|/v2` path templates typed across the workspace. Gates on branch 2c920dc (run 16, merged as 9eb9139): `cargo fmt --check` clean, `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo nextest run --workspace` **559/559 passed, 8 skipped (live)**.
+- `mistral-workflows`: control_plane (12), executions (17), deployments (14), schedules (8), runs_events (runs 3 + events 2 + metrics 1), webhooks (5), triggers (5, PR #28), whoami, worker_boot, `wf_v1` codec.
+- ~54 distinct `/v1|/v2` path templates typed across the workspace. Gates on main @ 0ded8ae (run 19, incl. triggers PR #28): `cargo fmt --all -- --check` clean, `cargo clippy --workspace --all-targets -- -D warnings` clean (51s), `cargo test --workspace` exit 0 (all test binaries ok incl. doctests). Prior run 16 gates on 2c920dc (merged as 9eb9139): nextest **559/559 passed, 8 skipped (live)**.
 - **WebSocket transport (PR #52, merged):** `mistral-api::realtime_ws` is a tokio-tungstenite client (rustls platform verifier, `https`→`wss` / `http`→`ws`) for `wss://…/v1/audio/transcriptions/realtime` and `wss://…/v1/audio/speech/realtime`: typed handshake (`session.created`), `input_audio.*` / `input_text.*` / `session.update` messages, lenient event enums with an `Unknown` fallback and `extra` round-trip, loopback WS stub tests.
 
-## Remaining gaps (run 16)
+## Remaining gaps (run 19)
 
-1. **triggers.py (P1, 5 endpoints `/v1/triggers*`)** — implemented on PR #28 (`feat/v2-mistral-sdk-triggers`, local gates green on c8fc34e); Woodpecker pipeline 62 FAIL with logs unreachable from this VM; retrigger awaiting Kevin's answer on `ci-pipeline-62-failed-2100`. Merge once CI is green.
+**None — 50/50 module groups Complete on main @ 0ded8ae.**
+
+1. ~~triggers.py (P1, 5 endpoints `/v1/triggers*`)~~ — **done in run 19**: merged as PR #28 (merge commit 0ded8ae, merged by Kevin 2026-12-10T05:59:29Z; local gates green on c8fc34e in run 18: fmt clean, clippy -D warnings clean, cargo test --workspace exit 0).
 2. ~~realtime WS (P2)~~ — **done in run 16**: merged as PR #52 (`mistral-api::realtime_ws`, WS transport + typed transcription/speech connections + loopback stub tests; gates green: fmt, clippy -D warnings, nextest 559/559).
 
 Everything else in `client-python` v3.11.0 `client/` modules is typed in Rust on main.
@@ -190,8 +192,8 @@ All 22 `/v1/connectors*` endpoints in `mistral-api::connectors`: create/list/get
 #### deployments.py — `Deployments` — Complete — P0 (14 endpoints on `/v1/workflows/deployments*`)
 `mistral-workflows::deployments` (14 fns): unharden, list, create, update, delete, get, stop, start, restart, list workers, get/create archive, get/stream logs (SSE).
 
-#### triggers.py — `Triggers` — In flight — P1 (5 endpoints on `/v1/triggers` + `/{id}/events`)
-Implemented on PR #28 branch `feat/v2-mistral-sdk-triggers` (5 fns in `mistral-workflows`, local gates green on c8fc34e, merges cleanly with main). Woodpecker pipeline 62 FAIL, logs unreachable from this VM; retrigger awaiting Kevin's answer on `ci-pipeline-62-failed-2100`. **Only unmerged module.**
+#### triggers.py — `Triggers` — Complete — P1 (5 endpoints on `/v1/triggers` + `/{id}/events`) — PR #28
+`mistral-workflows::triggers` (5 fns: create_trigger, list_triggers, get_trigger, delete_trigger, list_trigger_events) merged as PR #28 = 0ded8ae on main (run 19; Kevin merged directly at 2026-12-10T05:59:29Z). Typed `CreateTrigger`/`Trigger`/`TriggerEvent`/`TriggerEventList`/`ListTriggers`/`ListTriggerEvents` + `OwnerType`; lenient decoding with extra round-trip; StubServer contract tests in `crates/mistral-workflows/tests/triggers.rs`. Local gates green on c8fc34e (run 18).
 
 ### Batch, jobs, classifiers
 
