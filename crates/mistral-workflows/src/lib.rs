@@ -31,10 +31,12 @@ pub use temporalio_workflow;
 
 pub mod control_plane;
 pub mod deployments;
+pub mod encoding;
 pub mod executions;
 pub mod runs_events;
 pub mod schedules;
 pub mod triggers;
+pub mod wait;
 pub mod webhooks;
 pub mod wf_v1;
 pub mod whoami;
