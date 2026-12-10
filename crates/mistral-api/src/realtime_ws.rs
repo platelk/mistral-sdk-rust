@@ -157,8 +157,8 @@ async fn connect_ws(
         .map_err(|err| Error::WebSocket {
             reason: err.to_string(),
         })?;
-    let auth = HeaderValue::from_str(&format!("Bearer {}", client.api_key().expose()))
-        .map_err(|_| Error::InvalidConfig { field: "api_key" })?;
+    let auth = HeaderValue::from_str(&client.authorization().await?)
+        .map_err(|_| Error::InvalidConfig { field: "auth" })?;
     request.headers_mut().insert("authorization", auth);
     let agent = HeaderValue::from_str(client.user_agent()).map_err(|_| Error::InvalidConfig {
         field: "user_agent",

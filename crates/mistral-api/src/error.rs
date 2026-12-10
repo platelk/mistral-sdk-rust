@@ -15,6 +15,15 @@ pub enum Error {
     #[error("MISTRAL_API_KEY is not set")]
     MissingApiKey,
 
+    /// Service-account authentication failed: the token file could not be
+    /// read or was empty, or the `OAuth2` token endpoint answered an error
+    /// or an undecodable body.
+    #[error("authentication failed: {message}")]
+    Auth {
+        /// What failed; never contains the token or the client secret.
+        message: String,
+    },
+
     /// A field of the client configuration or of a request failed validation;
     /// `field` names the offending field.
     #[error("invalid config field: {field}")]
