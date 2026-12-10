@@ -5,6 +5,7 @@
 //! [`mistral_api::Client::send`].
 
 pub mod types;
+pub mod verify;
 
 use mistral_api::{Error, RawRequest, RequestOptions};
 use serde::Serialize;
@@ -16,6 +17,7 @@ pub use types::{
     CreateWebhook, OwnerType, SignatureEncoding, SignatureHashAlgorithm, Webhook, WebhookProvider,
     WebhookSigningSecret,
 };
+pub use verify::{VerifyError, WebhookVerifier};
 
 /// The `/v1/webhooks` path prefix.
 const PATH: &str = "/v1/webhooks";
