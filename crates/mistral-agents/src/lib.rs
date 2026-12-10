@@ -25,11 +25,14 @@
 //! session endpoints, [`agents`] for the agent CRUD and registration
 //! endpoints, [`callbacks`] for the session callback endpoints,
 //! [`controller`] for the controller info endpoint, [`uploads`] for the
-//! upload endpoints and [`sse`] for the SSE decoder.
+//! upload endpoints, [`session_protocol`] for the session protocol routes
+//! (fork, turns, instructions, plugins, tool calls, cancel, callback
+//! results) and [`sse`] for the SSE decoder.
 
 pub mod agents;
 pub mod callbacks;
 pub mod controller;
+pub mod session_protocol;
 pub mod sessions;
 pub mod uploads;
 
@@ -78,6 +81,13 @@ impl Agents {
     #[must_use]
     pub fn controller(&self) -> controller::Controller {
         controller::Controller::new(self.client.clone())
+    }
+
+    /// Returns the session protocol accessor, owning a clone of the
+    /// [`Client`].
+    #[must_use]
+    pub fn session_protocol(&self) -> session_protocol::SessionProtocol {
+        session_protocol::SessionProtocol::new(self.client.clone())
     }
 
     /// Returns the uploads accessor, owning a clone of the [`Client`].

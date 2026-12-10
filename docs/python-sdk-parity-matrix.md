@@ -130,13 +130,13 @@ Consumer HTTP/SSE parity of `crates/mistral-agents` with live `mistralai/dashboa
 | `/v2/agents/sessions/{id}/commands` | POST | `send_command` (deprecated on the server) | Complete (pre-W2) |
 | `/v2/agents/sessions/{id}/message/send` | POST | `send_message` | Complete (pre-W2) |
 | `/v2/agents/sessions/{id}/events` + `/events/history` | GET | `events` (SSE) / `history` | Complete (pre-W2) |
-| `/v2/agents/sessions/{id}/fork` | POST | `session_protocol` module | Complete (W2-0a, PR #59) |
-| `/v2/agents/sessions/{id}/instructions/upsert` + `/delete` | POST | `session_protocol` module | Complete (W2-0a, PR #59) |
-| `/v2/agents/sessions/{id}/plugins/set` | POST | `session_protocol` module | Complete (W2-0a, PR #59) |
-| `/v2/agents/sessions/{id}/tool/call` | POST | `session_protocol` module | Complete (W2-0a, PR #59) |
-| `/v2/agents/sessions/{id}/turn/start` + `/steer` + `/interrupt` | POST | `session_protocol` module | Complete (W2-0a, PR #59) |
-| `/v2/agents/sessions/{id}/cancel` | POST | `session_protocol` module | Complete (W2-0a, PR #59) |
-| `/v2/agents/sessions/{id}/callback/result` | POST | `session_protocol` module | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/fork` | POST | `session_protocol::SessionProtocol::fork` → `ForkedSession` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/instructions/upsert` + `/delete` | POST | `session_protocol::upsert_instructions`/`delete_instructions` → `Accepted` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/plugins/set` | POST | `session_protocol::set_plugins` → `PluginsSetResult` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/tool/call` | POST | `session_protocol::call_tool` → `ToolCallResult` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/turn/start` + `/steer` + `/interrupt` | POST | `session_protocol::start_turn`/`steer_turn`/`interrupt_turn` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/cancel` | POST | `session_protocol::cancel` → `Accepted` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/callback/result` | POST | `session_protocol::callback_result` → `AcceptedWithEvent` | Complete (W2-0a, PR #59) |
 | `/v2/agents/uploads` + `/uploads/{id}` + `/uploads/{id}/content` | POST/GET/PUT | `uploads` client | Complete (W2-0b, PR #60) |
 | typed `ApprovalCallback`/`AuthCallback` helpers | — | `callbacks` module | Complete (W2-0b, PR #60) |
 
