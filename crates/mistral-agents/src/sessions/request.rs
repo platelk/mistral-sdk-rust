@@ -23,6 +23,18 @@ pub struct CreateSession {
     /// `None` or JSON `null`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_inputs: Option<Value>,
+    /// The permission policy of the session, sent as given; omitted from
+    /// the body when `None` or JSON `null`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub permission_policy: Option<Value>,
+    /// The caller-supplied metadata of the session, sent as given; omitted
+    /// from the body when `None` or JSON `null`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<Value>,
+    /// The agent settings of the session, sent as given; omitted from the
+    /// body when `None` or JSON `null`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_settings: Option<Value>,
 }
 
 impl CreateSession {
@@ -47,7 +59,45 @@ impl CreateSession {
         {
             body.insert("session_inputs".to_owned(), value.clone());
         }
+        if let Some(value) = &self.permission_policy
+            && !value.is_null()
+        {
+            body.insert("permission_policy".to_owned(), value.clone());
+        }
+        if let Some(value) = &self.metadata
+            && !value.is_null()
+        {
+            body.insert("metadata".to_owned(), value.clone());
+        }
+        if let Some(value) = &self.agent_settings
+            && !value.is_null()
+        {
+            body.insert("agent_settings".to_owned(), value.clone());
+        }
         Value::Object(body)
+    }
+}
+
+/// The body of `POST /v2/agents/sessions/{id}/metadata`: an RFC 7396 JSON
+/// Merge Patch applied to the session's caller-supplied metadata. Listed
+/// keys are set (nested objects merge recursively), `null` removes a key,
+/// unlisted keys stay unchanged, and `{}` is a no-op.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct UpdateSessionMetadata {
+    /// The merge patch to apply to the session's metadata.
+    pub metadata: Value,
+}
+
+impl UpdateSessionMetadata {
+    /// A new metadata update carrying `metadata` as the merge patch.
+    #[must_use]
+    pub fn new(metadata: Value) -> Self {
+        Self { metadata }
+    }
+
+    /// The wire body: `{"metadata": ...}`, the patch sent verbatim.
+    pub(crate) fn body(&self) -> Value {
+        json!({ "metadata": self.metadata })
     }
 }
 
@@ -259,6 +309,7 @@ mod tests {
             idempotency_key: Some("mine".to_owned()),
             app_context: Some(Value::Null),
             session_inputs: Some(json!({"in": 1})),
+            ..CreateSession::default()
         }
         .body();
         // Key order is not a contract (no preserve_order): same keys, same
