@@ -1,6 +1,6 @@
 # Python SDK parity matrix — `mistralai/client-python` v3.11.0 vs `mistral-sdk-rust`
 
-Status: Unit 1 deliverable of plan `1bcf1918-0490-5c6d-9ea6-55bb2ca023ba` (team `v2-mistral-sdk`), audited run 1 (2026-12-09); **coverage column refreshed run 19 (2026-12-10) against `main` @ `0ded8ae`** after PRs #6–#53 landed.
+Status: Unit 1 deliverable of plan `1bcf1918-0490-5c6d-9ea6-55bb2ca023ba` (team `v2-mistral-sdk`), audited run 1 (2026-12-09); **coverage column refreshed run 19 (2026-12-10) against `main` @ `0ded8ae`** after PRs #6–#53 landed; **run 23 (2026-12-10) re-audit per Kevin charter `kevin-charter-20261210-parity-bugfix-and-wave2-ergonomics`: voices 3/7 → 7/7 and the deployments archive path bug fixed in the P1 bugfix PR (branch `feat/v2-mistral-sdk-parity-bugfix-voices-deployments`).**
 
 Sources:
 
@@ -47,7 +47,7 @@ Method: every client module's endpoints extracted (`def <name>` + `method=`/`pat
 | 27 | speech.py | Speech | Complete | P1 | 1 (+stream) | `mistral-api::speech`: complete + stream (TTS) |
 | 28 | transcriptions.py | Transcriptions | Complete | P1 | 2 | `mistral-api::transcriptions`: complete (multipart) + stream SSE (PR #18) |
 | 29 | realtime.py + realtime_sessions.py | Realtime | Complete | P2 | 1 + WS | `POST /v1/client/sessions` (`mistral-api::realtime_sessions`, PR #39); `wss://…/v1/audio/transcriptions/realtime` + `/v1/audio/speech/realtime` (`mistral-api::realtime_ws`, PR #52, tokio-tungstenite WS transport) |
-| 30 | voices.py | Voices | Complete | P2 | 7 | `mistral-api::voices` `/v1/audio/voices*` + `/v2/audio/voices` |
+| 30 | voices.py | Voices | Complete | P2 | 7 | `mistral-api::voices`: list/create/delete + **get/update/get_sample/list_v2 added in run 23 P1 bugfix PR** (`GET/PATCH /v1/audio/voices/{id}`, `GET …/sample` raw bytes, `GET /v2/audio/voices` cursor page) |
 | 31 | watermarking.py | Watermarking | Complete | P2 | 2 | `mistral-api::watermarking`: detect JSON + multipart (PR #49) |
 | 32 | libraries.py | Libraries | Complete | P1 | 6 + share 3 | `mistral-api::libraries` CRUD + share/accesses (PR #35) |
 | 33 | documents.py | Documents | Complete | P1 | 11 | `mistral-api::documents` `/v1/libraries/{id}/documents*` (PR #36) |
@@ -64,14 +64,14 @@ Method: every client module's endpoints extracted (`def <name>` + `method=`/`pat
 | 44 | traces.py | Traces | Complete | P1 | 7 | `mistral-api::traces` (PR #32) |
 | 45 | accesses.py | Accesses | Complete | P1 | 3 | library share ACLs in `mistral-api::libraries` (PR #35) |
 | 46 | billing.py | Billing | Complete | P2 | 2 | `mistral-api::billing` `/v1/billing*` (PR #38) |
-| 47 | deployments.py | Deployments | Complete | P0 | 14 | `mistral-workflows::deployments` (14 fns) |
+| 47 | deployments.py | Deployments | Complete | P0 | 14 | `mistral-workflows::deployments` (14 fns); **run 23 P1 bugfix: `create_deployment_archive` now sends `POST /v1/workflows/deployments/archives` (collection-level, body `{"size"}`) matching client-python, was wrongly `POST …/{name}/archive`** |
 | 48 | service_accounts.py | ServiceAccounts | Complete | P2 | 8 | `mistral-api::service_accounts` (PR #43) |
 | 49 | users.py | Users | Complete | P2 | 4 | `mistral-api::users` `/v1/users/me*`, `/v1/whoami` (PR #46) |
 | 50 | webhooks.py | Webhooks | Complete | P1 | 5 | `mistral-workflows::webhooks` `/v1/webhooks*` (PR #29) |
 
 Excluded as SDK infrastructure (not API surface): `basesdk.py`, `httpclient.py`, `sdk.py`, `sdkconfiguration.py`, `_hooks/`, `_version.py`, `errors/`, `types/`, `utils/`, `models/` (generated types), `__init__.py`. `beta.py` / `beta_context.py` are namespace containers (agents/context/prompts).
 
-**Totals (run 19, main @ 0ded8ae):** 50 API module groups, ~230 distinct endpoints. **Complete: 50. In flight: 0. Partial: 0. Missing: 0.**
+**Totals (run 19, main @ 0ded8ae):** 50 API module groups, ~230 distinct endpoints. **Complete: 50. In flight: 0. Partial: 0. Missing: 0.** Run 23 re-audit confirmed the count but caught 2 real bugs (voices 3/7, deployments archive path) — both fixed in the run-23 P1 bugfix PR, so REST parity is genuinely 50/50 after it lands.
 
 ## Current Rust coverage (main @ 0ded8ae, run 19)
 
@@ -82,14 +82,30 @@ Excluded as SDK infrastructure (not API surface): `basesdk.py`, `httpclient.py`,
 - ~54 distinct `/v1|/v2` path templates typed across the workspace. Gates on main @ 0ded8ae (run 19, incl. triggers PR #28): `cargo fmt --all -- --check` clean, `cargo clippy --workspace --all-targets -- -D warnings` clean (51s), `cargo test --workspace` exit 0 (all test binaries ok incl. doctests). Prior run 16 gates on 2c920dc (merged as 9eb9139): nextest **559/559 passed, 8 skipped (live)**.
 - **WebSocket transport (PR #52, merged):** `mistral-api::realtime_ws` is a tokio-tungstenite client (rustls platform verifier, `https`→`wss` / `http`→`ws`) for `wss://…/v1/audio/transcriptions/realtime` and `wss://…/v1/audio/speech/realtime`: typed handshake (`session.created`), `input_audio.*` / `input_text.*` / `session.update` messages, lenient event enums with an `Unknown` fallback and `extra` round-trip, loopback WS stub tests.
 
-## Remaining gaps (run 19)
+## Remaining gaps (run 23)
 
-**None — 50/50 module groups Complete on main @ 0ded8ae.**
+**None — 50/50 module groups Complete, now genuinely verified.** Run 23 re-audit (Kevin charter `kevin-charter-20261210-parity-bugfix-and-wave2-ergonomics`) found 2 real REST bugs that the run-19 matrix had marked Complete; both are fixed in the run-23 P1 bugfix PR on branch `feat/v2-mistral-sdk-parity-bugfix-voices-deployments`:
 
 1. ~~triggers.py (P1, 5 endpoints `/v1/triggers*`)~~ — **done in run 19**: merged as PR #28 (merge commit 0ded8ae, merged by Kevin 2026-12-10T05:59:29Z; local gates green on c8fc34e in run 18: fmt clean, clippy -D warnings clean, cargo test --workspace exit 0).
 2. ~~realtime WS (P2)~~ — **done in run 16**: merged as PR #52 (`mistral-api::realtime_ws`, WS transport + typed transcription/speech connections + loopback stub tests; gates green: fmt, clippy -D warnings, nextest 559/559).
+3. ~~voices.py was 3/7~~ — **fixed in run 23 P1 PR**: added `get` (`GET /v1/audio/voices/{voice_id}`), `update` (`PATCH …/{voice_id}`, `VoiceUpdateRequest` with Nullable fields + typed-key guard), `get_sample` (`GET …/{voice_id}/sample`, raw `audio/wav` bytes), `list_v2` (`GET /v2/audio/voices`, cursor-paginated `VoiceListPage` with exploded `gender`/`language` filters) + StubServer contract tests in `crates/mistral-api/tests/voices.rs` (12 tests).
+4. ~~deployments archive path bug~~ — **fixed in run 23 P1 PR**: `create_deployment_archive` sent `POST /v1/workflows/deployments/{name}/archive`; client-python sends `POST /v1/workflows/deployments/archives` (collection-level, body `{"size"}`). Path + signature fixed, contract test updated in `crates/mistral-workflows/tests/deployments.rs`.
 
 Everything else in `client-python` v3.11.0 `client/` modules is typed in Rust on main.
+
+## SDK Ergonomics & Extras (`extra/`, `_hooks/`, `packages/`) — Wave 2 tracking (chartered run 23)
+
+The REST matrix above covers `client/` endpoints only. The Python SDK's ergonomics layer is tracked here per Kevin's charter; each unit lands as one focused PR.
+
+| unit | surface | client-python reference | status |
+|---|---|---|---|
+| W2-1 | Service-Account OAuth2 auth (client_credentials token exchange + auto-refresh on `ClientBuilder`, additive over static `ApiKey`) | `client/_hooks/service_account_auth.py` | chartered, not started |
+| W2-2 | Workflows wait helpers (`execute_workflow_and_wait` / `wait_for_workflow_completion` polling/SSE) + `wf_v1` payload compression (gzip/zstd) + pluggable `BlobStorage` offload trait | `extra/workflows/encoding/` | chartered, not started |
+| W2-3 | Webhook HMAC signature verification (constant-time compare, `WebhookSigningSecret` / `SignatureHashAlgorithm` / `SignatureEncoding`) in `mistral-workflows::webhooks` | webhook signing models | chartered, not started |
+| W2-4 | Typed structured outputs `Chat::parse<T>` / `parse_stream` (feature-gated `schemars` JSON Schema; `create_json` unchanged) | `extra/struct_chat.py` | chartered, not started |
+| W2-5 | OpenTelemetry + W3C `traceparent` propagation + configurable redaction hooks (feature-gated `otel`) | `_hooks/tracing.py`, `_hooks/traceparent.py`, `extra/observability/` | chartered, not started |
+
+**Intentionally deferred (out of scope unless chartered later):** `packages/azure`, `packages/gcp`, `extra/voice_agents` runtime worker, full `extra/run` + `extra/mcp` agent loop.
 
 ## Detailed module tables
 
@@ -190,7 +206,7 @@ All 22 `/v1/connectors*` endpoints in `mistral-api::connectors`: create/list/get
 `mistral-workflows::schedules` (8 fns): get_schedules, schedule_workflow, get_schedule, unschedule_workflow, update_schedule, pause_schedule, resume_schedule, trigger_schedule.
 
 #### deployments.py — `Deployments` — Complete — P0 (14 endpoints on `/v1/workflows/deployments*`)
-`mistral-workflows::deployments` (14 fns): unharden, list, create, update, delete, get, stop, start, restart, list workers, get/create archive, get/stream logs (SSE).
+`mistral-workflows::deployments` (14 fns): unharden, list, create, update, delete, get, stop, start, restart, list workers, get/create archive, get/stream logs (SSE). **Run 23 P1 bugfix:** `create_deployment_archive` now posts to the collection-level `POST /v1/workflows/deployments/archives` with body `{"size": …}` (no `{name}` path param), matching `client-python` `create_deployment_archive`; the old `POST /v1/workflows/deployments/{name}/archive` path was wrong. Contract test updated in `crates/mistral-workflows/tests/deployments.rs`.
 
 #### triggers.py — `Triggers` — Complete — P1 (5 endpoints on `/v1/triggers` + `/{id}/events`) — PR #28
 `mistral-workflows::triggers` (5 fns: create_trigger, list_triggers, get_trigger, delete_trigger, list_trigger_events) merged as PR #28 = 0ded8ae on main (run 19; Kevin merged directly at 2026-12-10T05:59:29Z). Typed `CreateTrigger`/`Trigger`/`TriggerEvent`/`TriggerEventList`/`ListTriggers`/`ListTriggerEvents` + `OwnerType`; lenient decoding with extra round-trip; StubServer contract tests in `crates/mistral-workflows/tests/triggers.rs`. Local gates green on c8fc34e (run 18).
@@ -219,7 +235,7 @@ All 22 `/v1/connectors*` endpoints in `mistral-api::connectors`: create/list/get
 | speech.py `POST /v1/audio/speech` (+stream SSE) | Complete | P1 | 1 | `mistral-api::speech`: complete + stream — TTS; input, model, voice_id, ref_audio, response_format, watermarking, expressiveness, phoneme_hints, conversation_history, stream |
 | transcriptions.py `POST /v1/audio/transcriptions` (+#stream) | Complete | P1 | 2 | `mistral-api::transcriptions` (PR #18): STT multipart (model, file/file_url/file_id, language, diarize, speaker_references, timestamp_granularities, context_bias) + SSE stream |
 | realtime.py + realtime_sessions.py `POST /v1/client/sessions` + WS | Complete | P2 | 1 + WS | `mistral-api::realtime_sessions` (PR #39) covers `POST /v1/client/sessions`; `mistral-api::realtime_ws` (PR #52) covers `wss://…/v1/audio/transcriptions/realtime` + `/v1/audio/speech/realtime` |
-| voices.py `/v1/audio/voices*` + `/v2/audio/voices` | Complete | P2 | 7 | `mistral-api::voices` |
+| voices.py `/v1/audio/voices*` + `/v2/audio/voices` | Complete | P2 | 7 | `mistral-api::voices`: list (v1, deprecated upstream), create, delete, **get, update (PATCH), get_sample (raw `audio/wav` bytes), list_v2 (`GET /v2/audio/voices` cursor page `VoiceListPage{data,next_page_token}` with exploded `gender`/`language` query) — the last 4 landed in the run 23 P1 bugfix PR** |
 | watermarking.py `POST /v1/watermarking/detect` (json + multipart) | Complete | P2 | 2 | `mistral-api::watermarking` (PR #49) |
 
 ### Libraries / documents / RAG

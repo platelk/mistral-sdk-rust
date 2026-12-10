@@ -1,7 +1,9 @@
-//! Voices (`GET/POST /v1/audio/voices`, `DELETE /v1/audio/voices/{voice_id}`),
-//! typed on top of [`Client::send`](crate::Client::send). Decoding is
-//! lenient: response fields are optional and unmodelled keys are kept in
-//! `extra` and re-serialised unchanged.
+//! Voices (`GET/POST /v1/audio/voices`, `GET/PATCH/DELETE
+//! /v1/audio/voices/{voice_id}`, `GET /v1/audio/voices/{voice_id}/sample`,
+//! `GET /v2/audio/voices`), typed on top of
+//! [`Client::send`](crate::Client::send). Decoding is lenient: response
+//! fields are optional and unmodelled keys are kept in `extra` and
+//! re-serialised unchanged.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
@@ -10,6 +12,9 @@ use crate::{Client, Error, Nullable, RawRequest, RequestOptions};
 
 /// The endpoint path of the voices collection.
 const PATH: &str = "/v1/audio/voices";
+
+/// The endpoint path of the v2 voices collection.
+const PATH_V2: &str = "/v2/audio/voices";
 
 /// The wire names of the typed fields of [`VoiceCreateRequest`]: a
 /// top-level `extra` key reusing one of them is rejected before any request.
@@ -24,6 +29,18 @@ const CREATE_TYPED_KEYS: [&str; 10] = [
     "retention_notice",
     "sample_audio",
     "sample_filename",
+];
+
+/// The wire names of the typed fields of [`VoiceUpdateRequest`]: a
+/// top-level `extra` key reusing one of them is rejected before any request.
+const UPDATE_TYPED_KEYS: [&str; 7] = [
+    "name",
+    "languages",
+    "gender",
+    "age",
+    "tags",
+    "description",
+    "retention_notice",
 ];
 
 impl Client {
@@ -62,6 +79,16 @@ fn encode_segment(segment: &str) -> Result<String, Error> {
         }
     }
     Ok(out)
+}
+
+/// Appends a nullable query pair: `Value` sends the value, `Null` sends an
+/// empty value, `Absent` sends nothing.
+fn nullable_query<T: ToString>(request: RawRequest, key: &str, value: &Nullable<T>) -> RawRequest {
+    match value {
+        Nullable::Value(value) => request.query(key, value.to_string()),
+        Nullable::Null => request.query(key, String::new()),
+        Nullable::Absent => request,
+    }
 }
 
 /// The voice kind (`VoiceKind`).
@@ -334,6 +361,80 @@ pub struct VoiceListResponse {
     pub extra: Map<String, Value>,
 }
 
+/// The body of `PATCH /v1/audio/voices/{voice_id}` (`VoiceUpdateRequest`).
+/// `Absent` fields are omitted from the wire body; `extra` is flattened
+/// last.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct VoiceUpdateRequest {
+    /// The new voice name.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub name: Nullable<String>,
+    /// The languages the voice speaks.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub languages: Nullable<Vec<String>>,
+    /// The voice gender.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub gender: Nullable<VoiceGender>,
+    /// The apparent age of the voice.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub age: Nullable<i64>,
+    /// Tags for the voice.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub tags: Nullable<Vec<String>>,
+    /// The voice description.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub description: Nullable<String>,
+    /// The retention notice in days.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub retention_notice: Nullable<i64>,
+    /// Extra fields the crate does not model, flattened last. A key that
+    /// names a typed field is `Error::InvalidConfig { field: "extra" }`
+    /// before any request.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl VoiceUpdateRequest {
+    /// Builds an empty update request with every field absent.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+/// The query of `GET /v2/audio/voices` (`AudioV2VoicesListRequest`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ListVoicesV2 {
+    /// Maximum number of voices to return.
+    pub page_size: Option<u32>,
+    /// Cursor returned as `next_page_token` by the previous page.
+    pub page_token: Nullable<String>,
+    /// Filter between custom and preset voices.
+    pub type_filter: Option<VoiceTypeFilter>,
+    /// Keep voices matching any of these genders (exploded query).
+    pub gender: Nullable<Vec<VoiceGender>>,
+    /// Keep voices supporting any of these languages (exploded query).
+    pub language: Nullable<Vec<String>>,
+    /// Case-insensitive match on voice name.
+    pub query: Nullable<String>,
+    /// Keep voices cloned with this technology.
+    pub kind: Nullable<VoiceKind>,
+}
+
+/// The response of `GET /v2/audio/voices` (`VoiceListPage`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct VoiceListPage {
+    /// The voices of this page.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data: Vec<VoiceResponse>,
+    /// The cursor of the next page, `null` on the last page.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub next_page_token: Nullable<String>,
+    /// Every other field of the response.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 impl Voices<'_> {
     /// Lists voices (`GET /v1/audio/voices`).
     ///
@@ -403,6 +504,116 @@ impl Voices<'_> {
             .client
             .send(RawRequest::delete(format!("{PATH}/{id}")), opts)
             .await?;
+        decode(&response.body)
+    }
+
+    /// Gets one voice (`GET /v1/audio/voices/{voice_id}`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `voice_id` is empty/`.`/`..`, before
+    /// any request; otherwise as in [`Voices::list`].
+    pub async fn get(&self, voice_id: &str, opts: &RequestOptions) -> Result<VoiceResponse, Error> {
+        let id = encode_segment(voice_id)?;
+        let response = self
+            .client
+            .send(RawRequest::get(format!("{PATH}/{id}")), opts)
+            .await?;
+        decode(&response.body)
+    }
+
+    /// Updates voice metadata (`PATCH /v1/audio/voices/{voice_id}`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when an `extra` key of `req` names a typed
+    /// field or `voice_id` is empty/`.`/`..`, before any request;
+    /// otherwise as in [`Voices::list`].
+    pub async fn update(
+        &self,
+        voice_id: &str,
+        req: &VoiceUpdateRequest,
+        opts: &RequestOptions,
+    ) -> Result<VoiceResponse, Error> {
+        if req
+            .extra
+            .keys()
+            .any(|key| UPDATE_TYPED_KEYS.contains(&key.as_str()))
+        {
+            return Err(Error::InvalidConfig { field: "extra" });
+        }
+        let id = encode_segment(voice_id)?;
+        let body = serde_json::to_value(req).map_err(|source| Error::Decode { source })?;
+        let response = self
+            .client
+            .send(RawRequest::patch_json(format!("{PATH}/{id}"), body), opts)
+            .await?;
+        decode(&response.body)
+    }
+
+    /// Gets the audio sample of one voice (`GET
+    /// /v1/audio/voices/{voice_id}/sample`, `Accept: audio/wav`) and
+    /// returns the raw bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `voice_id` is empty/`.`/`..`, before
+    /// any request; otherwise as in [`Voices::list`].
+    pub async fn get_sample(
+        &self,
+        voice_id: &str,
+        opts: &RequestOptions,
+    ) -> Result<bytes::Bytes, Error> {
+        let id = encode_segment(voice_id)?;
+        let response = self
+            .client
+            .send(
+                RawRequest::get(format!("{PATH}/{id}/sample")).header("accept", "audio/wav"),
+                opts,
+            )
+            .await?;
+        Ok(response.body)
+    }
+
+    /// Lists voices, cursor-paginated (`GET /v2/audio/voices`).
+    ///
+    /// # Errors
+    ///
+    /// As in [`Voices::list`].
+    pub async fn list_v2(
+        &self,
+        query: &ListVoicesV2,
+        opts: &RequestOptions,
+    ) -> Result<VoiceListPage, Error> {
+        let mut request = RawRequest::get(PATH_V2);
+        if let Some(page_size) = query.page_size {
+            request = request.query("page_size", page_size.to_string());
+        }
+        request = nullable_query(request, "page_token", &query.page_token);
+        if let Some(type_filter) = &query.type_filter {
+            request = request.query("type", type_filter.as_str());
+        }
+        if let Nullable::Value(genders) = &query.gender {
+            for gender in genders {
+                request = request.query("gender", gender.as_str());
+            }
+        } else if matches!(query.gender, Nullable::Null) {
+            request = request.query("gender", String::new());
+        }
+        if let Nullable::Value(languages) = &query.language {
+            for language in languages {
+                request = request.query("language", language);
+            }
+        } else if matches!(query.language, Nullable::Null) {
+            request = request.query("language", String::new());
+        }
+        request = nullable_query(request, "query", &query.query);
+        if let Nullable::Value(kind) = &query.kind {
+            request = request.query("kind", kind.as_str());
+        } else if matches!(query.kind, Nullable::Null) {
+            request = request.query("kind", String::new());
+        }
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 }

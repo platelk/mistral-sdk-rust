@@ -279,7 +279,6 @@ async fn unharden_workers_archive_decode() {
 
     let upload = wf
         .create_deployment_archive(
-            "dep",
             &CreateDeploymentArchiveRequest {
                 size: 1024,
                 extra: Map::new(),
@@ -290,13 +289,14 @@ async fn unharden_workers_archive_decode() {
         .unwrap();
     assert_eq!(upload.upload_url.as_deref(), Some("https://up/a2"));
     assert_eq!(upload.upload_headers.as_ref().unwrap()["x"], "y");
+    assert_eq!(stub.requests()[3].method, "POST");
     assert_eq!(
         stub.requests()[3].body.clone().unwrap(),
         json!({"size": 1024})
     );
     assert_eq!(
         stub.requests()[3].path,
-        "/v1/workflows/deployments/dep/archive"
+        "/v1/workflows/deployments/archives"
     );
 }
 
