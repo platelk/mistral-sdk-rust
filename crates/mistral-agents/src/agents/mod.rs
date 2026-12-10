@@ -14,8 +14,11 @@
 mod request;
 mod response;
 
-pub use request::{CreateAgent, ListAgents};
-pub use response::{AgentDetail, AgentPage, AgentSource, AgentSummary, ManagedAgent};
+pub use request::{CreateAgent, ListAgents, RegisterAgent};
+pub use response::{
+    AgentDetail, AgentLiveSessionCount, AgentPage, AgentSource, AgentSummary, ManagedAgent,
+    RegisteredAgent,
+};
 
 use mistral_api::{Client, Error, Idempotency, RawRequest, RequestOptions};
 
@@ -157,5 +160,54 @@ impl AgentsApi {
             )
             .await?;
         Ok(())
+    }
+
+    /// Registers a self-hosted worker's agent (`POST
+    /// /v2/agents/agents/register`, answered 201). Unsafe: a 5xx or a
+    /// timeout is [`Error::Ambiguous`], one request, never retried.
+    ///
+    /// The body carries the set fields only: `None`, an empty `Vec` and a
+    /// `Some(Value::Null)` are omitted, never sent as a JSON `null`; the
+    /// `extra` entries are sent verbatim. An `extra` key that names a typed
+    /// field of [`RegisterAgent`] is [`Error::InvalidConfig`] before any
+    /// request.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] for an `extra` collision, before any
+    /// request; otherwise any [`Error`] of
+    /// [`Client::send`](mistral_api::Client::send), with a 2xx body that is
+    /// not JSON, or not an object of the response shape, as
+    /// [`Error::Decode`].
+    pub async fn register(&self, req: &RegisterAgent) -> Result<RegisteredAgent, Error> {
+        let request = RawRequest::post_json(format!("{PATH}/register"), req.body()?)
+            .idempotency(Idempotency::Unsafe);
+        let response = self
+            .client
+            .send(request, &RequestOptions::default())
+            .await?;
+        decode(&response.body)
+    }
+
+    /// Counts the live sessions of one agent (`GET
+    /// /v2/agents/agents/{agent_id}/live-session-count`): the RUNNING and
+    /// WAITING root sessions that shutting the agent down stops. Safe.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] for an empty, `.` or `..` id, before any
+    /// request; otherwise any [`Error`] of
+    /// [`Client::send`](mistral_api::Client::send), with a 2xx body that is
+    /// not JSON, or not an object of the response shape, as
+    /// [`Error::Decode`].
+    pub async fn live_session_count(&self, id: &str) -> Result<AgentLiveSessionCount, Error> {
+        let response = self
+            .client
+            .send(
+                RawRequest::get(format!("{PATH}/{}/live-session-count", id_segment(id)?)),
+                &RequestOptions::default(),
+            )
+            .await?;
+        decode(&response.body)
     }
 }

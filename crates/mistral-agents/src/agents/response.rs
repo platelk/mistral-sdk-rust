@@ -165,3 +165,67 @@ impl Serialize for AgentSource {
         serializer.serialize_str(self.as_str())
     }
 }
+
+/// The response of `POST /v2/agents/agents/register`: a registered agent,
+/// with the triggers of its declared inbounds in `channels`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct RegisteredAgent {
+    /// The agent id; decodes to an empty string when missing or `null`.
+    #[serde(default, deserialize_with = "null_to_default")]
+    pub agent_id: String,
+    /// The name of the agent.
+    pub agent_name: Option<String>,
+    /// The description of the agent.
+    pub description: Option<String>,
+    /// The workspace the agent belongs to.
+    pub workspace_id: Option<String>,
+    /// The name of the workflow the agent runs.
+    pub workflow_name: Option<String>,
+    /// The name of the agent's deployment.
+    pub deployment_name: Option<String>,
+    /// Where the agent's code comes from.
+    pub source: Option<AgentSource>,
+    /// Whether a worker is polling the agent's deployment.
+    pub is_active: Option<bool>,
+    /// Whether the agent is managed by the API.
+    pub managed: Option<bool>,
+    /// The chat URL of the agent.
+    pub chat_url: Option<String>,
+    /// The console URL of the agent.
+    pub console_url: Option<String>,
+    /// The schemas of the inputs a session of this agent requires.
+    pub session_input_schemas: Option<Value>,
+    /// The ids of the required session inputs.
+    pub required_session_input_ids: Option<Vec<String>>,
+    /// When the agent was deployed, as an ISO 8601 string.
+    pub deployment_time: Option<String>,
+    /// The user that deployed the agent.
+    pub deployed_by_user_id: Option<String>,
+    /// Whether the agent runs on the shared worker.
+    pub shared_worker: Option<bool>,
+    /// Whether the agent has been shut down.
+    pub shutdown: Option<bool>,
+    /// Whether a shutdown is ending the agent's open sessions.
+    pub shutting_down: Option<bool>,
+    /// The caller's sessions of this agent that run a turn.
+    pub active_session_count: Option<i64>,
+    /// Whether the agent name resolves to this version.
+    pub is_default: Option<bool>,
+    /// The triggers of the declared inbounds.
+    pub channels: Option<Value>,
+    /// Every other field of the response object.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The response of `GET /v2/agents/agents/{agent_id}/live-session-count`:
+/// the RUNNING and WAITING root sessions that shutting the agent down stops.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct AgentLiveSessionCount {
+    /// The live session count; decodes to 0 when missing or `null`.
+    #[serde(default, deserialize_with = "null_to_default")]
+    pub live_session_count: i64,
+    /// Every other field of the response object.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}

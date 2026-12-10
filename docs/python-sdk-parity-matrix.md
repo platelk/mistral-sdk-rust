@@ -77,7 +77,7 @@ Excluded as SDK infrastructure (not API surface): `basesdk.py`, `httpclient.py`,
 
 - `mistral-api` (35 modules): chat (typed SSE), responses, fim, embeddings, models, ocr, files, batch, classifiers, connectors, datasets, documents, evaluations, ingestion_pipelines, libraries, logs, optimizations, prompts, realtime_sessions, realtime_ws (PR #52), scorers, search_indexes, service_accounts, skills, spans, speech, traces, transcriptions, users, voices, watermarking, audio_agents, audio_sessions, billing + generic `Client::send(RawRequest)` / `Client::stream(RawRequest)` escape hatch + `mistral-api::sse` (`RawSseDecoder`/`SseDecoder<T>`); `mistral-test-support::StubServer` contract tests per endpoint.
 - `mistral-conversations`: all 11 `/v1/conversations*` (3 SSE streams), `agents_v1` (`/v1/agents/completions` + stream), `agents_crud` (12 `/v1/agents*` CRUD/version/alias).
-- `mistral-agents`: `/v2/agents/agents`, `/v2/agents/sessions*` incl. callbacks, `/v2/agents/uploads*` (reserve + raw-bytes content PUT + session-scoped read/download, W2-0b), typed `ApprovalCallback`/`AuthCallback` views + `ApprovalAnswer`/`AuthResult` answers (W2-0b), `sse` re-export.
+- `mistral-agents`: `/v2/agents/agents` (CRUD + `register` + `live-session-count`, W2-0a), `/v2/agents/controller` (W2-0a), `/v2/agents/sessions*` incl. `metadata`/`terminate`, full `session_protocol` (W2-0a) and callbacks, `/v2/agents/uploads*` (reserve + raw-bytes content PUT + session-scoped read/download, W2-0b), typed `ApprovalCallback`/`AuthCallback` views + `ApprovalAnswer`/`AuthResult` answers (W2-0b), `sse` re-export; see the `/v2/agents` table below.
 - `mistral-workflows`: control_plane (12), executions (17), deployments (14), schedules (8), runs_events (runs 3 + events 2 + metrics 1), webhooks (5), triggers (5, PR #28), whoami, worker_boot, `wf_v1` codec.
 - ~54 distinct `/v1|/v2` path templates typed across the workspace. Gates on main @ 0ded8ae (run 19, incl. triggers PR #28): `cargo fmt --all -- --check` clean, `cargo clippy --workspace --all-targets -- -D warnings` clean (51s), `cargo test --workspace` exit 0 (all test binaries ok incl. doctests). Prior run 16 gates on 2c920dc (merged as 9eb9139): nextest **559/559 passed, 8 skipped (live)**.
 - **WebSocket transport (PR #52, merged):** `mistral-api::realtime_ws` is a tokio-tungstenite client (rustls platform verifier, `https`→`wss` / `http`→`ws`) for `wss://…/v1/audio/transcriptions/realtime` and `wss://…/v1/audio/speech/realtime`: typed handshake (`session.created`), `input_audio.*` / `input_text.*` / `session.update` messages, lenient event enums with an `Unknown` fallback and `extra` round-trip, loopback WS stub tests.
@@ -99,15 +99,46 @@ The REST matrix above covers `client/` endpoints only. The Python SDK's ergonomi
 
 | unit | surface | client-python reference | status |
 |---|---|---|---|
-| W2-0a | `/v2/agents` parity: register, live-session-count, controller, session metadata/terminate, all 10 session_protocol routes | `agents_controller` routes | In flight (PR #59) |
-| W2-0b | `/v2/agents/uploads*` client (reserve, raw-bytes content PUT, session-scoped read + streaming download) + typed `ApprovalCallback`/`AuthCallback` helpers on `callbacks` | `api/routes/uploads.py`, `schemas/uploads.py`, harness `models/callbacks.py` | Complete (this PR): `mistral-agents::uploads` + `RawBody::Bytes`/`RawRequest::put_bytes` in mistral-api + `callbacks::{ApprovalCallback, AuthCallback, ApprovalAnswer, AuthResult}` |
+| W2-0a | `/v2/agents` parity: register, live-session-count, controller, session metadata/terminate, all 10 session_protocol routes | `agents_controller` routes | Complete (this PR #59) |
+| W2-0b | `/v2/agents/uploads*` client (reserve, raw-bytes content PUT, session-scoped read + streaming download) + typed `ApprovalCallback`/`AuthCallback` helpers on `callbacks` | `api/routes/uploads.py`, `schemas/uploads.py`, harness `models/callbacks.py` | Complete (PR #60, merged b839caa): `mistral-agents::uploads` + `RawBody::Bytes`/`RawRequest::put_bytes` in mistral-api + `callbacks::{ApprovalCallback, AuthCallback, ApprovalAnswer, AuthResult}` |
 | W2-1 | Service-Account OAuth2 auth (client_credentials token exchange + auto-refresh on `ClientBuilder`, additive over static `ApiKey`) | `client/_hooks/service_account_auth.py` | Complete (PR #56, merged 0ffbdcf) |
 | W2-2 | Workflows wait helpers (`execute_workflow_and_wait` / `wait_for_workflow_completion` polling/SSE) + `wf_v1` payload compression (gzip/zstd) + pluggable `BlobStorage` offload trait | `extra/workflows/encoding/` | Complete (PR #57, merged f60daf7) |
 | W2-3 | Webhook HMAC signature verification (constant-time compare, `WebhookSigningSecret` / `SignatureHashAlgorithm` / `SignatureEncoding`) in `mistral-workflows::webhooks` | webhook signing models | In flight (PR #58) |
-| W2-4 | Typed structured outputs `Chat::parse<T>` / `parse_stream` (feature-gated `schemars` JSON Schema; `create_json` unchanged) | `extra/struct_chat.py` | chartered, not started |
+| W2-4 | Typed structured outputs `Chat::parse<T>` / `parse_stream` (feature-gated `schemars` JSON Schema; `create_json` unchanged) | `extra/struct_chat.py` | In flight (PR #61) |
 | W2-5 | OpenTelemetry + W3C `traceparent` propagation + configurable redaction hooks (feature-gated `otel`) | `_hooks/tracing.py`, `_hooks/traceparent.py`, `extra/observability/` | chartered, not started |
 
 **Intentionally deferred (out of scope unless chartered later):** `packages/azure`, `packages/gcp`, `extra/voice_agents` runtime worker, full `extra/run` + `extra/mcp` agent loop.
+
+### `/v2/agents` (agents_controller) coverage — Wave 2 W2-0
+
+Consumer HTTP/SSE parity of `crates/mistral-agents` with live `mistralai/dashboard` `agents_controller` (Kevin charter addendum 2026-12-10, W2-0a/W2-0b). The Rust authoring/runtime SDK (`Agent`/`PermissionPolicy`/`Sandbox`/local harness) stays out of scope.
+
+| Route | Method | Rust accessor | Status |
+| --- | --- | --- | --- |
+| `/v2/agents/agents` | POST/GET | `agents::AgentsApi::create`/`list` | Complete (pre-W2) |
+| `/v2/agents/agents/{id}` | GET/DELETE | `get`/`delete` | Complete (pre-W2) |
+| `/v2/agents/agents/by-name/{name}` | GET | `get_by_name` | Complete (pre-W2) |
+| `/v2/agents/agents/register` | POST | `agents::AgentsApi::register` → `RegisteredAgent` | Complete (W2-0a, PR #59) |
+| `/v2/agents/agents/{id}/live-session-count` | GET | `agents::AgentsApi::live_session_count` → `AgentLiveSessionCount` | Complete (W2-0a, PR #59) |
+| `/v2/agents/controller` | GET | `controller::Controller::info` → `ControllerInfo` (open `ControllerFeature` enum) | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions` | POST/GET | `sessions::Sessions::create`/`list` (+ `permission_policy`, `metadata`, `agent_settings` on create) | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}` | GET | `get` | Complete (pre-W2) |
+| `/v2/agents/sessions/{id}/rename` | POST | `rename` | Complete (pre-W2) |
+| `/v2/agents/sessions/{id}/archive` | POST | `archive` | Complete (pre-W2) |
+| `/v2/agents/sessions/{id}/metadata` | POST | `sessions::Sessions::update_metadata` (RFC 7396 merge patch) | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/terminate` | POST | `sessions::Sessions::terminate` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/commands` | POST | `send_command` (deprecated on the server) | Complete (pre-W2) |
+| `/v2/agents/sessions/{id}/message/send` | POST | `send_message` | Complete (pre-W2) |
+| `/v2/agents/sessions/{id}/events` + `/events/history` | GET | `events` (SSE) / `history` | Complete (pre-W2) |
+| `/v2/agents/sessions/{id}/fork` | POST | `session_protocol::SessionProtocol::fork` → `ForkedSession` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/instructions/upsert` + `/delete` | POST | `session_protocol::upsert_instructions`/`delete_instructions` → `Accepted` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/plugins/set` | POST | `session_protocol::set_plugins` → `PluginsSetResult` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/tool/call` | POST | `session_protocol::call_tool` → `ToolCallResult` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/turn/start` + `/steer` + `/interrupt` | POST | `session_protocol::start_turn`/`steer_turn`/`interrupt_turn` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/cancel` | POST | `session_protocol::cancel` → `Accepted` | Complete (W2-0a, PR #59) |
+| `/v2/agents/sessions/{id}/callback/result` | POST | `session_protocol::callback_result` → `AcceptedWithEvent` | Complete (W2-0a, PR #59) |
+| `/v2/agents/uploads` + `/uploads/{id}` + `/uploads/{id}/content` | POST/GET/PUT | `uploads` client | Complete (W2-0b, PR #60) |
+| typed `ApprovalCallback`/`AuthCallback` helpers | — | `callbacks` module | Complete (W2-0b, PR #60) |
 
 ## Detailed module tables
 

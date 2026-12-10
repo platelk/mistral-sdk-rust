@@ -12,7 +12,9 @@
 mod request;
 mod response;
 
-pub use request::{CreateSession, ListSessions, SendMessage, SessionCommand};
+pub use request::{
+    CreateSession, ListSessions, SendMessage, SessionCommand, UpdateSessionMetadata,
+};
 pub use response::{
     CommandAck, CreateSessionResponse, EventPage, MessageSendResponse, Session, SessionEvent,
     SessionPage, SessionStatus, TurnRef,
@@ -195,6 +197,55 @@ impl Sessions {
             serde_json::json!({ "archived": archived }),
         )
         .idempotency(Idempotency::Unsafe);
+        let response = self
+            .client
+            .send(request, &RequestOptions::default())
+            .await?;
+        decode(&response.body)
+    }
+
+    /// Applies an RFC 7396 JSON Merge Patch to a session's caller-supplied
+    /// metadata (`POST /v2/agents/sessions/{id}/metadata`). Unsafe: a 5xx
+    /// or a timeout is [`Error::Ambiguous`], never retried. The response is
+    /// the updated session; the change emits no event on `/events`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] for an empty, `.` or `..` id, before any
+    /// request; otherwise any [`Error`] of
+    /// [`Client::send`](mistral_api::Client::send), with a 2xx body that is
+    /// not JSON, or not an object of the response shape, as
+    /// [`Error::Decode`].
+    pub async fn update_metadata(
+        &self,
+        id: &str,
+        req: &UpdateSessionMetadata,
+    ) -> Result<Session, Error> {
+        let request = RawRequest::post_json(session_path(id, "metadata")?, req.body())
+            .idempotency(Idempotency::Unsafe);
+        let response = self
+            .client
+            .send(request, &RequestOptions::default())
+            .await?;
+        decode(&response.body)
+    }
+
+    /// Terminates a root session and its subagents' sessions at once (`POST
+    /// /v2/agents/sessions/{id}/terminate`, empty body). Unlike `cancel`,
+    /// nothing runs in the session's workflow: its executions are
+    /// terminated. A session that already ended is answered as it is.
+    /// Unsafe: a 5xx or a timeout is [`Error::Ambiguous`], never retried.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] for an empty, `.` or `..` id, before any
+    /// request; otherwise any [`Error`] of
+    /// [`Client::send`](mistral_api::Client::send), with a 2xx body that is
+    /// not JSON, or not an object of the response shape, as
+    /// [`Error::Decode`].
+    pub async fn terminate(&self, id: &str) -> Result<Session, Error> {
+        let request = RawRequest::post_json(session_path(id, "terminate")?, serde_json::json!({}))
+            .idempotency(Idempotency::Unsafe);
         let response = self
             .client
             .send(request, &RequestOptions::default())

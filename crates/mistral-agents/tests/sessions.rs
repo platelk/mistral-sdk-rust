@@ -111,6 +111,7 @@ async fn create_keeps_caller_key_and_optional_fields() {
             idempotency_key: Some("mine".to_owned()),
             app_context: Some(json!({"x": 1})),
             session_inputs: None,
+            ..CreateSession::default()
         })
         .await
         .unwrap();
