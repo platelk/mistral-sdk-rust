@@ -52,6 +52,7 @@ pub mod ocr;
 pub mod optimizations;
 pub mod prompts;
 pub mod realtime_sessions;
+pub mod realtime_ws;
 pub mod responses;
 pub mod scorers;
 pub mod search_indexes;

@@ -30,8 +30,9 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "m
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.151"
 thiserror = "2.0.20"
-# "sync": the admission semaphore; "time": backoff sleeps (paused-time aware).
-tokio = { version = "1.53.1", features = ["sync", "time", "macros", "rt"] }
+# "sync": the admission semaphore; "time": backoff sleeps (paused-time aware);
+# "net": the realtime WebSocket transport's TCP connect.
+tokio = { version = "1.53.1", features = ["sync", "time", "macros", "rt", "net"] }
 # tracing logs every retried HTTP 429 at WARN with its rate-limit headers.
 tracing = "0.1.44"
 # jiff parses the HTTP-date form of Retry-After and reads the clock in the
@@ -42,10 +43,18 @@ fastrand = "2.5"
 base64 = "0.22.1"
 bytes = "1"
 futures-core = "0.3"
+futures-util = "0.3"
 url = "2.5.8"
+# WebSocket transport for the realtime endpoints
+# (wss://…/v1/audio/transcriptions/realtime, wss://…/v1/audio/speech/realtime).
+# rustls-tls-webpki-roots turns on the `Connector::Rustls` machinery; the
+# connector itself is built with the platform verifier (see realtime_ws).
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
+rustls = "0.23.46"
+rustls-platform-verifier = "0.7.1"
 
 [dev-dependencies]
-tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "test-util"] }
+tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "test-util", "net"] }
 futures-util = "0.3"
 bytes = "1"
 serde = { version = "1", features = ["derive"] }

@@ -282,7 +282,7 @@ pub struct RawResponse {
 /// Token usage of one response, leniently decoded: a field of the wrong type,
 /// negative, fractional or `null` becomes `None`; unknown fields are kept in
 /// `extra`. Serialising omits the `None` fields.
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Usage {
     /// The prompt tokens, when the API reported them.
     #[serde(skip_serializing_if = "Option::is_none")]
