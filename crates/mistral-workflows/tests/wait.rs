@@ -17,7 +17,9 @@
 
 use std::time::Duration;
 
-use mistral_api::{ApiKey, Client, Nullable, RequestOptions, RetryPolicy, StreamOptions};
+use mistral_api::{
+    ApiKey, Client, Nullable, RequestOptions, RetryPolicy, StreamOptions, Traceparent,
+};
 use mistral_test_support::{Reply, StubServer};
 use mistral_workflows::control_plane::{
     WorkflowExecutionRequest, WorkflowExecutionStatus, Workflows,
@@ -35,6 +37,22 @@ fn client(base: &str) -> Client {
         })
         .build()
         .unwrap()
+}
+
+/// The execute body carries an injected sampled `traceparent` (W2-5, matching
+/// client-python): strip and validate it, then compare the remaining fields.
+fn body_without_traceparent(recorded: &mistral_test_support::Recorded) -> Value {
+    let mut body: Value = serde_json::from_str(&recorded.body_text()).unwrap();
+    let traceparent = body
+        .as_object_mut()
+        .and_then(|obj| obj.remove("traceparent"))
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .expect("traceparent injected on execute");
+    assert!(
+        Traceparent::parse(&traceparent).is_some_and(|tp| tp.is_sampled()),
+        "sampled traceparent, got {traceparent}"
+    );
+    body
 }
 
 fn workflows(base: &str) -> Workflows {
@@ -155,7 +173,10 @@ async fn execute_and_wait_polls_after_an_async_execute() {
     assert_eq!(requests.len(), 3);
     assert_eq!(requests[0].method, "POST");
     assert_eq!(requests[0].path, "/v1/workflows/wf-1/execute");
-    assert_eq!(requests[0].body_text(), r#"{"input":{"a":1}}"#);
+    assert_eq!(
+        body_without_traceparent(&requests[0]),
+        json!({"input":{"a":1}})
+    );
     assert_eq!(requests[1].path, "/v1/workflows/executions/e1");
     assert_eq!(requests[2].path, "/v1/workflows/executions/e1");
 }
@@ -182,8 +203,8 @@ async fn execute_and_wait_returns_the_sync_result_directly() {
     let requests = stub.requests();
     assert_eq!(requests.len(), 1);
     assert_eq!(
-        requests[0].body_text(),
-        r#"{"timeout_seconds":30.0,"wait_for_result":true}"#
+        body_without_traceparent(&requests[0]),
+        json!({"timeout_seconds":30.0,"wait_for_result":true})
     );
 }
 

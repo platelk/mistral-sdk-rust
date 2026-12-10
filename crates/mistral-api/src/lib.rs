@@ -49,6 +49,7 @@ pub mod ingestion_pipelines;
 pub mod libraries;
 pub mod logs;
 pub mod models;
+pub mod observability;
 pub mod ocr;
 pub mod optimizations;
 pub mod prompts;
@@ -62,6 +63,7 @@ pub mod skills;
 pub mod spans;
 pub mod speech;
 pub mod sse;
+pub mod traceparent;
 pub mod traces;
 pub mod transcriptions;
 pub mod users;
@@ -79,4 +81,8 @@ pub use common::{
 };
 pub use error::Error;
 pub use nullable::Nullable;
+pub use observability::redaction::{
+    CallbackRedactionPolicy, RedactionPolicy, RegexRedactionPolicy, default_redaction_policy,
+};
 pub use stream::RawStream;
+pub use traceparent::{Traceparent, TraceparentMode};
