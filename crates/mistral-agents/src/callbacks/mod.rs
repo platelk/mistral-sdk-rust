@@ -16,8 +16,11 @@
 mod request;
 mod response;
 
-pub use request::CallbackResult;
-pub use response::{CallbackAck, CallbackKind, CallbacksTree, SessionCallback, TreeCallback};
+pub use request::{ApprovalAnswer, ApprovalScope, AuthResult, CallbackResult};
+pub use response::{
+    ApprovalCallback, AuthCallback, AuthRequest, CallbackAck, CallbackKind, CallbacksTree,
+    SessionCallback, TreeCallback,
+};
 
 use std::collections::VecDeque;
 use std::pin::Pin;

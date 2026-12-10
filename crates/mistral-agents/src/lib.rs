@@ -23,12 +23,13 @@
 //! through `Client::send` / `Client::stream`, so bearer auth, retries and
 //! the error mapping come from the transport. See [`sessions`] for the
 //! session endpoints, [`agents`] for the agent CRUD endpoints,
-//! [`callbacks`] for the session callback endpoints and [`sse`] for the
-//! SSE decoder.
+//! [`callbacks`] for the session callback endpoints, [`uploads`] for the
+//! upload endpoints and [`sse`] for the SSE decoder.
 
 pub mod agents;
 pub mod callbacks;
 pub mod sessions;
+pub mod uploads;
 
 /// The SSE decoder, moved to [`mistral_api::sse`] and re-exported here for
 /// backward compatibility.
@@ -68,5 +69,11 @@ impl Agents {
     #[must_use]
     pub fn callbacks(&self) -> callbacks::Callbacks {
         callbacks::Callbacks::new(self.client.clone())
+    }
+
+    /// Returns the uploads accessor, owning a clone of the [`Client`].
+    #[must_use]
+    pub fn uploads(&self) -> uploads::Uploads {
+        uploads::Uploads::new(self.client.clone())
     }
 }

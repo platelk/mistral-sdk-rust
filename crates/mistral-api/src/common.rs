@@ -112,6 +112,15 @@ pub enum RawBody {
     Json(Value),
     /// A multipart/form-data upload, rebuilt from the spec on every attempt.
     Multipart(MultipartSpec),
+    /// Raw bytes with an explicit `content-type` (a binary body, such as an
+    /// upload's content PUT). The content type is validated by the
+    /// constructor, so a retried request resends identical bytes.
+    Bytes {
+        /// The body bytes, sent verbatim.
+        bytes: Bytes,
+        /// The `content-type` header value, validated by the constructor.
+        content_type: String,
+    },
 }
 
 /// A multipart upload. The reqwest form is rebuilt from this spec on every
@@ -216,6 +225,34 @@ impl RawRequest {
             RawBody::Empty,
             Idempotency::Unsafe,
         )
+    }
+
+    /// A `PUT` with a raw bytes body and an explicit `content-type` (unsafe:
+    /// a mutation).
+    ///
+    /// # Errors
+    ///
+    /// `Error::InvalidConfig { field: "mime" }` when `content_type` does not
+    /// parse as a `type/subtype` essence (parameters after `;` are allowed),
+    /// before any I/O.
+    pub fn put_bytes(
+        path: impl Into<String>,
+        bytes: Bytes,
+        content_type: impl Into<String>,
+    ) -> Result<Self, Error> {
+        let content_type = content_type.into();
+        if !valid_mime(&content_type) {
+            return Err(Error::InvalidConfig { field: "mime" });
+        }
+        Ok(Self::with(
+            reqwest::Method::PUT,
+            path,
+            RawBody::Bytes {
+                bytes,
+                content_type,
+            },
+            Idempotency::Unsafe,
+        ))
     }
 
     /// A `POST` with a multipart/form-data body (unsafe: an upload).
