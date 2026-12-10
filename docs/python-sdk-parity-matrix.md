@@ -1,302 +1,255 @@
 # Python SDK parity matrix — `mistralai/client-python` v3.11.0 vs `mistral-sdk-rust`
 
-Status: Unit 1 deliverable of plan `1bcf1918-0490-5c6d-9ea6-55bb2ca023ba` (team `v2-mistral-sdk`), run 1, 2026-12-09.
+Status: Unit 1 deliverable of plan `1bcf1918-0490-5c6d-9ea6-55bb2ca023ba` (team `v2-mistral-sdk`), audited run 1 (2026-12-09); **coverage column refreshed run 15 (2026-12-10) against `main` @ `f7ec62d`** after PRs #6–#50 landed.
 
 Sources:
 
 - Reference (read-only): `/opt/team/work/client-python` = `mistralai/client-python` @ `5af31d9b`, `src/mistralai/_version.py` = **3.11.0**. 70 files in `src/mistralai/client/` (51 with endpoints, ~586 `path=` call sites incl. async + `#stream` variants), 1259 generated models in `client/models/`.
-- Target: `/opt/team/work/mistral-sdk-rust` = `platelk/mistral-sdk-rust` @ `b24bdf1`, workspace version **0.2.1**, crates `mistral-api`, `mistral-agents`, `mistral-workflows`, `mistral-test-support`.
+- Target: `/opt/team/work/mistral-sdk-rust` = `platelk/mistral-sdk-rust` @ `f7ec62d` (run 15 refresh), workspace version **0.2.1**, crates `mistral-api`, `mistral-agents`, `mistral-conversations`, `mistral-workflows`, `mistral-test-support`.
 
 Method: every client module's endpoints extracted (`def <name>` + `method=`/`path=`/`operation_id=` in `_build_request`), cross-checked against the Rust crates' typed surface (grep of `PATH` consts, `RawRequest::*`, `pub async fn`, request/response struct fields). Each module classified and prioritized. Async (`*_async`) variants mirror the sync method and are not listed separately.
 
 ## How to read
 
-- **Status** — `Complete`: every endpoint + request/response fields typed in Rust. `Partial`: endpoint(s) exist but fields/endpoints are missing (gaps listed). `Missing`: no typed Rust surface; reachable only through the untyped `Client::send(RawRequest)` / `Client::stream(RawRequest)` escape hatch (WebSocket surfaces have no path at all).
+- **Status** — `Complete`: every endpoint + request/response fields typed in Rust. `Partial`: endpoint(s) exist but fields/endpoints are missing (gaps listed). `Missing`: no typed Rust surface; reachable only through the untyped `Client::send(RawRequest)` / `Client::stream(RawRequest)` escape hatch (WebSocket surfaces have no path at all). `In flight`: implemented on an open PR, not yet merged.
 - **Priority** — `P0`: AxiomRift / Hivemind-V2 consumer surfaces (chat, models, files, embeddings, ocr, agents, conversations, workflows incl. executions/runs/events/schedules/deployments, responses). `P1`: core platform APIs (batch, fim, classifiers/moderation, jobs, libraries/documents/rag/search-indexes, audio/speech/transcriptions, webhooks, connectors, observability logs/spans/traces, triggers, accesses). `P2`: specialized/admin (billing, users, service accounts, skills, prompts, voices, realtime, watermarking, evaluations, datasets, optimizations).
 
-## Executive summary
+## Executive summary (refreshed run 15, main @ f7ec62d)
 
 | # | Python module | Class | Status | Priority | Endpoints | Rust coverage |
 |---|---|---|---|---|---|---|
-| 1 | chat.py | Chat | Partial | P0 | 2 (+parse helpers) | `mistral-api::chat` non-streaming; ~17 request fields + entire typed SSE chunk model missing |
-| 2 | responses.py | Responses | Missing | P0 | 2 | none |
-| 3 | fim.py | Fim | Missing | P1 | 2 | none |
-| 4 | embeddings.py | Embeddings | Partial | P0 | 1 | `mistral-api::embeddings`; missing `metadata`, `encoding_format` |
-| 5 | models_.py | Models | Partial | P0 | 6 | list/get typed; delete, update, archive, unarchive + list filters missing |
-| 6 | ocr.py | Ocr | Partial | P0 | 1 | `mistral-api::ocr`; 9 option fields missing |
-| 7 | files.py | Files | Partial | P0 | 6 | 4/6 endpoints typed; signed-url missing; upload/list params missing |
-| 8 | agents.py | Agents | Missing | P0 | 2 | none (`/v1/agents/completions` + stream) |
-| 9 | beta_agents.py | BetaAgents | Missing | P0 | 13 | v1 agents CRUD absent (Rust has v2 `/v2/agents/agents` only) |
-| 10 | conversations.py | Conversations | Missing | P0 | 11 | none (v2 sessions are a different API) |
-| 11 | connectors.py | Connectors | Missing | P1 | 21 | none |
-| 12 | skills.py | Skills | Missing | P2 | 9 | none (`/v2/skills`) |
-| 13 | beta_prompts.py | BetaPrompts | Missing | P2 | 9 | none (`/v2/prompts`) |
-| 14 | workflows.py | Workflows | Missing | P0 | 12 | none (crate covers worker boot only) |
-| 15 | workflows_events.py | WorkflowsEvents | Missing | P0 | 2 | untyped SSE only |
-| 16 | workflows_runs.py | WorkflowsRuns | Missing | P0 | 3 | none |
-| 17 | executions.py | Executions | Missing | P0 | 17 | none |
-| 18 | triggers.py | Triggers | Missing | P1 | 5 | none |
-| 19 | batch.py + jobs.py | Batch/Jobs | Missing | P1 | 5 | none (`/v1/batch/jobs`) |
-| 20 | schedules.py | Schedules | Missing | P0 | 8 | none (`/v1/workflows/schedules`) |
-| 21 | optimizations.py | Optimizations | Missing | P1 | 3 | none |
-| 22 | classifiers.py | Classifiers | Missing | P1 | 4 | none (moderations/classifications) |
-| 23 | scorers.py | Scorers | Missing | P1 | 4 | none (`/v1/observability/scorers`) |
-| 24 | audio.py | Audio | Missing | P1 | (aggregator) | none; WS realtime unreachable |
-| 25 | audio_agents.py | AudioAgents | Missing | P1 | 7 | none |
-| 26 | audio_sessions.py | AudioSessions | Missing | P1 | 4 | none |
-| 27 | speech.py | Speech | Missing | P1 | 1 (+stream) | none (TTS) |
-| 28 | transcriptions.py | Transcriptions | Missing | P1 | 2 | none (STT) |
-| 29 | realtime.py + realtime_sessions.py | Realtime | Missing | P2 | 1 + WS | none; no WS transport in Rust SDK |
-| 30 | voices.py | Voices | Missing | P2 | 7 | none |
-| 31 | watermarking.py | Watermarking | Missing | P2 | 2 | none |
-| 32 | libraries.py | Libraries | Missing | P1 | 6 + share 3 | none (`/v1/libraries`) |
-| 33 | documents.py | Documents | Missing | P1 | 11 | none (library documents ≠ `/v1/files`) |
-| 34 | rag.py | Rag | Missing | P1 | (aggregator) | none |
-| 35 | search_indexes.py | SearchIndexes | Missing | P1 | 15 | none (`/v1/context/search-indexes`) |
-| 36 | ingestion_pipeline_configurations.py | IngestionPipelineConfigurations | Missing | P1 | 3 | none (`/v1/rag/...`) |
-| 37 | observability.py | Observability | Missing | P1 | (aggregator) | none |
-| 38 | evaluations*.py (4) | Evaluations* | Missing | P2 | 17 | none |
-| 39 | datasets.py + datasets_records.py | Datasets* | Missing | P2 | 19 | none |
-| 40 | events.py | Events | Missing | P0 | 2 | none (`/v1/workflows/events/*`) |
-| 41 | logs.py | Logs | Missing | P1 | 3 | none |
-| 42 | metrics.py | Metrics | Missing | P0 | 1 | none (`/v1/workflows/{name}/metrics`) |
-| 43 | spans.py | Spans | Missing | P1 | 11 | none |
-| 44 | traces.py | Traces | Missing | P1 | 7 | none |
-| 45 | accesses.py | Accesses | Missing | P1 | 3 | none (library share ACLs) |
-| 46 | billing.py | Billing | Missing | P2 | 2 | none |
-| 47 | deployments.py | Deployments | Missing | P0 | 14 | none (`/v1/workflows/deployments/*`) |
-| 48 | service_accounts.py | ServiceAccounts | Missing | P2 | 8 | none |
-| 49 | users.py | Users | Missing | P2 | 4 | none (`/v1/users/me`, `/v1/whoami`) |
-| 50 | webhooks.py | Webhooks | Missing | P1 | 5 | none |
+| 1 | chat.py | Chat | Complete | P0 | 2 (+parse helpers) | `mistral-api::chat`: create + typed SSE `ChatStream` of `CompletionChunk` (tool-call deltas, thinking parts w/ signature, logprobs, usage, [DONE]); full v3.11 request field parity (PR #7) |
+| 2 | responses.py | Responses | Complete | P0 | 2 | `mistral-api::responses`: create, stream (16 tagged `ResponseStreamEvent` variants), count_input_tokens (PR #19) |
+| 3 | fim.py | Fim | Complete | P1 | 2 | `mistral-api::fim`: complete + stream (PR #13) |
+| 4 | embeddings.py | Embeddings | Complete | P0 | 1 | `mistral-api::embeddings` incl. `metadata`, `encoding_format` (PR #12) |
+| 5 | models_.py | Models | Complete | P0 | 6 | `mistral-api::models`: list (provider/model filters), get, delete, update, archive, unarchive (PR #8) |
+| 6 | ocr.py | Ocr | Complete | P0 | 1 | `mistral-api::ocr` incl. all 9 option fields (PR #12) |
+| 7 | files.py | Files | Complete | P0 | 6 | `mistral-api::files`: upload/list/get/delete/download + signed_url w/ expiry (PR #9) |
+| 8 | agents.py | Agents | Complete | P0 | 2 | `mistral-conversations::agents_v1`: complete + stream (PR #11) |
+| 9 | beta_agents.py | BetaAgents | Complete | P0 | 13 | `mistral-conversations::agents_crud`: all 12 `/v1/agents*` CRUD/version/alias endpoints (PR #15) |
+| 10 | conversations.py | Conversations | Complete | P0 | 11 | `mistral-conversations`: all 11 `/v1/conversations*` incl. 3 SSE streams (PR #10) |
+| 11 | connectors.py | Connectors | Complete | P1 | 21 | `mistral-api::connectors` (PR #41) |
+| 12 | skills.py | Skills | Complete | P2 | 9 | `mistral-api::skills` `/v2/skills*` (PR #44) |
+| 13 | beta_prompts.py | BetaPrompts | Complete | P2 | 9 | `mistral-api::prompts` `/v2/prompts*` (PR #45) |
+| 14 | workflows.py | Workflows | Complete | P0 | 12 | `mistral-workflows::control_plane` (12 fns) |
+| 15 | workflows_events.py | WorkflowsEvents | Complete | P0 | 2 | `mistral-workflows::runs_events` (SSE stream + list) |
+| 16 | workflows_runs.py | WorkflowsRuns | Complete | P0 | 3 | `mistral-workflows::runs_events` |
+| 17 | executions.py | Executions | Complete | P0 | 17 | `mistral-workflows::executions` (17 fns incl. SSE stream + logs) |
+| 18 | triggers.py | Triggers | In flight | P1 | 5 | PR #28 branch `feat/v2-mistral-sdk-triggers` (5 fns, local gates green); CI pipeline 62 FAIL — awaiting Kevin answer `ci-pipeline-62-failed-2100` |
+| 19 | batch.py + jobs.py | Batch/Jobs | Complete | P1 | 5 | `mistral-api::batch` (jobs.py aliases `/v1/batch/jobs*`) (PR #17) |
+| 20 | schedules.py | Schedules | Complete | P0 | 8 | `mistral-workflows::schedules` (8 fns) |
+| 21 | optimizations.py | Optimizations | Complete | P1 | 3 | `mistral-api::optimizations` (PR #31) |
+| 22 | classifiers.py | Classifiers | Complete | P1 | 4 | `mistral-api::classifiers`: moderate/classify + chat variants (PR #14, #16) |
+| 23 | scorers.py | Scorers | Complete | P1 | 4 | `mistral-api::scorers` (PR #30) |
+| 24 | audio.py | Audio | Complete | P1 | (aggregator) | submodules below; WS realtime excepted (row 29) |
+| 25 | audio_agents.py | AudioAgents | Complete | P1 | 7 | `mistral-api::audio_agents` (PR #42) |
+| 26 | audio_sessions.py | AudioSessions | Complete | P1 | 4 | `mistral-api::audio_sessions` (PR #50) |
+| 27 | speech.py | Speech | Complete | P1 | 1 (+stream) | `mistral-api::speech`: complete + stream (TTS) |
+| 28 | transcriptions.py | Transcriptions | Complete | P1 | 2 | `mistral-api::transcriptions`: complete (multipart) + stream SSE (PR #18) |
+| 29 | realtime.py + realtime_sessions.py | Realtime | Partial | P2 | 1 + WS | `POST /v1/client/sessions` Complete (`mistral-api::realtime_sessions`, PR #39); `wss://…/v1/audio/transcriptions/realtime` + `/v1/audio/speech/realtime` **Missing** — no WS transport in the Rust SDK |
+| 30 | voices.py | Voices | Complete | P2 | 7 | `mistral-api::voices` `/v1/audio/voices*` + `/v2/audio/voices` |
+| 31 | watermarking.py | Watermarking | Complete | P2 | 2 | `mistral-api::watermarking`: detect JSON + multipart (PR #49) |
+| 32 | libraries.py | Libraries | Complete | P1 | 6 + share 3 | `mistral-api::libraries` CRUD + share/accesses (PR #35) |
+| 33 | documents.py | Documents | Complete | P1 | 11 | `mistral-api::documents` `/v1/libraries/{id}/documents*` (PR #36) |
+| 34 | rag.py | Rag | Complete | P1 | (aggregator) | via `ingestion_pipelines` (PR #40) |
+| 35 | search_indexes.py | SearchIndexes | Complete | P1 | 15 | `mistral-api::search_indexes` `/v1/context/search-indexes*` (PR #37) |
+| 36 | ingestion_pipeline_configurations.py | IngestionPipelineConfigurations | Complete | P1 | 3 | `mistral-api::ingestion_pipelines` `/v1/rag/ingestion_pipeline_configurations*` (PR #40) |
+| 37 | observability.py | Observability | Complete | P1 | (aggregator) | logs/spans/traces/scorers/optimizations/evaluations/datasets below |
+| 38 | evaluations*.py (4) | Evaluations* | Complete | P2 | 17 | `mistral-api::evaluations` `/v1/observability/{pipelines,projects,evaluations_v2,evaluation-runs_v2}*` (PR #47) |
+| 39 | datasets.py + datasets_records.py | Datasets* | Complete | P2 | 19 | `mistral-api::datasets` `/v1/observability/{datasets,dataset-records}*` (PR #48) |
+| 40 | events.py | Events | Complete | P0 | 2 | `mistral-workflows::runs_events` (`/v1/workflows/events/*`) |
+| 41 | logs.py | Logs | Complete | P1 | 3 | `mistral-api::logs` (PR #33) |
+| 42 | metrics.py | Metrics | Complete | P0 | 1 | `mistral-workflows::runs_events` (`/v1/workflows/{name}/metrics`) |
+| 43 | spans.py | Spans | Complete | P1 | 11 | `mistral-api::spans` (PR #34) |
+| 44 | traces.py | Traces | Complete | P1 | 7 | `mistral-api::traces` (PR #32) |
+| 45 | accesses.py | Accesses | Complete | P1 | 3 | library share ACLs in `mistral-api::libraries` (PR #35) |
+| 46 | billing.py | Billing | Complete | P2 | 2 | `mistral-api::billing` `/v1/billing*` (PR #38) |
+| 47 | deployments.py | Deployments | Complete | P0 | 14 | `mistral-workflows::deployments` (14 fns) |
+| 48 | service_accounts.py | ServiceAccounts | Complete | P2 | 8 | `mistral-api::service_accounts` (PR #43) |
+| 49 | users.py | Users | Complete | P2 | 4 | `mistral-api::users` `/v1/users/me*`, `/v1/whoami` (PR #46) |
+| 50 | webhooks.py | Webhooks | Complete | P1 | 5 | `mistral-workflows::webhooks` `/v1/webhooks*` (PR #29) |
 
 Excluded as SDK infrastructure (not API surface): `basesdk.py`, `httpclient.py`, `sdk.py`, `sdkconfiguration.py`, `_hooks/`, `_version.py`, `errors/`, `types/`, `utils/`, `models/` (generated types), `__init__.py`. `beta.py` / `beta_context.py` are namespace containers (agents/context/prompts).
 
-**Totals:** 50 API module groups, ~230 distinct endpoints. **Complete: 0. Partial: 5 (chat, embeddings, models, ocr, files — all P0). Missing: 45.**
+**Totals (run 15):** 50 API module groups, ~230 distinct endpoints. **Complete: 48. In flight: 1 (triggers, PR #28). Partial: 1 (realtime — WS transport only, P2). Missing: 0.**
 
-## Current Rust coverage (baseline)
+## Current Rust coverage (main @ f7ec62d, run 15)
 
-- `mistral-api`: `POST /v1/chat/completions` (non-streaming typed; `create`/`create_json`/`create_value`), `POST /v1/embeddings`, `/v1/files` (upload/list/get/delete/download-content), `GET /v1/models` + `GET /v1/models/{id}` (`ModelCard` incl. `resolved_id`, `assistant_tool_calls`, `parallel_tool_calls`), `POST /v1/ocr`; generic `Client::send(RawRequest)` / `Client::stream(RawRequest)` escape hatch; `mistral-test-support::StubServer` for contract tests.
-- `mistral-agents`: `/v2/agents/agents` (create/list/get/get_by_name/delete), `/v2/agents/sessions` (create/list/get/rename/archive/commands/message-send/events-history/events SSE), `/v2/agents/sessions/{id}/callbacks` (list/stream/submit/get), `sse::SseDecoder`.
-- `mistral-workflows`: `GET /v1/workflows/workers/whoami`, `POST /v1/workflows/register` (worker boot), `wf_v1` codec.
-- No WebSocket transport anywhere (realtime audio/speech unreachable even via escape hatch).
+- `mistral-api` (34 modules): chat (typed SSE), responses, fim, embeddings, models, ocr, files, batch, classifiers, connectors, datasets, documents, evaluations, ingestion_pipelines, libraries, logs, optimizations, prompts, realtime_sessions, scorers, search_indexes, service_accounts, skills, spans, speech, traces, transcriptions, users, voices, watermarking, audio_agents, audio_sessions, billing + generic `Client::send(RawRequest)` / `Client::stream(RawRequest)` escape hatch + `mistral-api::sse` (`RawSseDecoder`/`SseDecoder<T>`); `mistral-test-support::StubServer` contract tests per endpoint.
+- `mistral-conversations`: all 11 `/v1/conversations*` (3 SSE streams), `agents_v1` (`/v1/agents/completions` + stream), `agents_crud` (12 `/v1/agents*` CRUD/version/alias).
+- `mistral-agents`: `/v2/agents/agents`, `/v2/agents/sessions*` incl. callbacks, `sse` re-export.
+- `mistral-workflows`: control_plane (12), executions (17), deployments (14), schedules (8), runs_events (runs 3 + events 2 + metrics 1), webhooks (5), whoami, worker_boot, `wf_v1` codec.
+- ~54 distinct `/v1|/v2` path templates typed across the workspace. Gates on main @ f7ec62d (run 15): `cargo fmt --check` clean, `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo nextest run --workspace` **552/552 passed, 8 skipped (live)**.
+- **No WebSocket transport anywhere** — `wss://…/v1/audio/transcriptions/realtime` and `wss://…/v1/audio/speech/realtime` remain unreachable even via the escape hatch (only remaining Missing surface, P2).
 
-## P0 gap rollup (recommended order for Units 2..N)
+## Remaining gaps (run 15)
 
-1. **chat streaming + field parity** — typed `CompletionChunk`/`DeltaMessage` SSE (tool-call deltas, thinking/reasoning parts with signature, logprob deltas) + missing request fields (`n`, penalties, `prediction`, `safe_prompt`, `prompt_mode`, `guardrails`, `service_tier`, `watermarking`, `metadata`, logprobs family, `min_tokens`, `repetition_penalty`, `top_k`). Partial today.
-2. **Conversations API** (`/v1/conversations*`, 11 endpoints incl. 3 SSE streams) + **v1 Agents** (`/v1/agents`, `/v1/agents/completions` + stream) — the Agents/Conversations surface with handoffs and built-in connectors.
-3. **Responses API** (`/v1/responses`, `/v1/responses/input_tokens`, streaming frames).
-4. **Workflows control plane** — `workflows.py` (12), `executions.py` (17), `workflows_runs.py` (3), `workflows_events.py` (2), `events.py` (2), `metrics.py` (1), `schedules.py` (8), `deployments.py` (14): ~59 endpoints, all in/around `mistral-workflows`.
-5. **models/files/embeddings/ocr completion** — models delete + fine-tuned lifecycle (update/archive/unarchive) + list filters; files signed-url + upload/list params; embeddings `metadata`/`encoding_format`; ocr option fields.
+1. **triggers.py (P1, 5 endpoints `/v1/triggers*`)** — implemented on PR #28 (`feat/v2-mistral-sdk-triggers`, local gates green on c8fc34e); Woodpecker pipeline 62 FAIL with logs unreachable from this VM; retrigger awaiting Kevin's answer on `ci-pipeline-62-failed-2100`. Merge once CI is green.
+2. **realtime WS (P2)** — `realtime.py` WebSocket sessions for audio transcriptions/speech. Requires a WS transport in the Rust SDK (none exists); `POST /v1/client/sessions` (session creation) is already typed. Documented as the only Missing surface.
 
-P1 next: batch jobs, FIM, classifiers/moderation + scorers, libraries/documents/rag/search-indexes, audio (speech/transcriptions/audio agents+sessions), webhooks, connectors, triggers, observability (logs/spans/traces/optimizations), accesses. P2 last: billing, users, service accounts, skills, prompts, voices, realtime (needs WS transport), watermarking, evaluations, datasets.
+Everything else in `client-python` v3.11.0 `client/` modules is typed in Rust on main.
 
 ## Detailed module tables
 
+Endpoint inventories below are unchanged from the run-1 audit; the per-module status headers reflect main @ f7ec62d.
+
 ### Core inference
 
-#### chat.py — `Chat` — Partial — P0
-| method | HTTP | path | operation_id | Rust equivalent | status | notes |
-|---|---|---|---|---|---|---|
-| complete | POST | /v1/chat/completions | chat_completion_v1_chat_completions_post | `mistral-api::chat::Chat::create/create_json/create_value` | Partial | typed: model, messages, temperature, top_p, max_tokens, random_seed, stop, response_format, tools, tool_choice, parallel_tool_calls, reasoning_effort. Missing typed fields (extra map only): presence_penalty, frequency_penalty, min_tokens, repetition_penalty, top_k, logprobs, top_logprobs, prompt_logprobs, top_prompt_logprobs, n, prediction, prompt_mode, guardrails, prompt_cache_key, service_tier, watermarking, safe_prompt, metadata. Choice-level logprobs only via extra. |
-| stream | POST | /v1/chat/completions#stream | stream_chat | none typed (`Client::stream(RawRequest)` raw bytes only) | Missing (typed) | no typed `CompletionChunk`/`DeltaMessage`: tool-call deltas, thinking/ThinkChunk parts (with signature), logprob deltas must be hand-decoded; `SseDecoder` exists only in `mistral-agents::sse`; `ChatRequest` rejects `stream` in extra |
-| parse / parse_stream (+async) | — | local helpers over complete/stream | — | n/a | n/a | structured-outputs convenience wrappers, not endpoints |
+#### chat.py — `Chat` — Complete — P0 (PR #7)
+| method | HTTP | path | Rust equivalent | status | notes |
+|---|---|---|---|---|---|
+| complete | POST | /v1/chat/completions | `mistral-api::chat::Chat::create/create_json/create_value` | Complete | full v3.11 request field parity: metadata, penalties, min_tokens, top_k, logprobs family, n, prediction, prompt_mode, guardrails, prompt_cache_key, service_tier, watermarking, safe_prompt |
+| stream | POST | /v1/chat/completions#stream | `Chat::stream` → `ChatStream` of `CompletionChunk` | Complete | typed tool-call deltas, thinking/ThinkChunk parts (with signature), logprob deltas, usage, [DONE]; SSE decoder in `mistral-api::sse` |
+| parse / parse_stream (+async) | — | local helpers over complete/stream | — | n/a | structured-outputs convenience wrappers, not endpoints |
 
-#### responses.py — `Responses` — Missing — P0
-| method | HTTP | path | operation_id | Rust equivalent | status | notes |
-|---|---|---|---|---|---|---|
-| create (stream=True → SSE on same path) | POST | /v1/responses | create_response_v1_responses_post | none | Missing | request: model, input, instructions, parallel_tool_calls, previous_response_id, truncation, tools, tool_choice, reasoning, conversation, prompt, text, background, stream, store, max_output_tokens, temperature, top_p, metadata, prompt_cache_key, max_tool_calls, moderation, top_logprobs; stream frames `ResponsesStreamFrame` union |
-| count_input_tokens | POST | /v1/responses/input_tokens | count_input_tokens_v1_responses_input_tokens_post | none | Missing | `CountResponseInputTokensRequest/Response` |
+#### responses.py — `Responses` — Complete — P0 (PR #19)
+| method | HTTP | path | Rust equivalent | status | notes |
+|---|---|---|---|---|---|
+| create (stream=True → SSE on same path) | POST | /v1/responses | `responses::Responses::create` / `stream` → `ResponseStream` | Complete | lenient `ResponseObject` (message/function_call/reasoning output items, usage, extra round-trip); 16 tagged `ResponseStreamEvent` variants + Unknown, [DONE] sentinel; full request parity (tools, tool_choice, reasoning, conversation, prompt, text, truncation, …) |
+| count_input_tokens | POST | /v1/responses/input_tokens | `responses::Responses::count_input_tokens` | Complete | |
 
-#### fim.py — `Fim` — Missing — P1
-| method | HTTP | path | operation_id | Rust equivalent | status | notes |
-|---|---|---|---|---|---|---|
-| complete | POST | /v1/fim/completions | fim_completion_v1_fim_completions_post | none | Missing | model, prompt, suffix, temperature, top_p, max/min_tokens, stop, random_seed, metadata, prompt_cache_key, stream |
-| stream | POST | /v1/fim/completions#stream | stream_fim | none | Missing | SSE chunks, `data: [DONE]` terminator |
+#### fim.py — `Fim` — Complete — P1 (PR #13)
+| method | HTTP | path | Rust equivalent | status | notes |
+|---|---|---|---|---|---|
+| complete | POST | /v1/fim/completions | `fim::Fim::complete` → chat `ChatResponse` | Complete | model, prompt, suffix, temperature, top_p, max/min_tokens, stop, random_seed, metadata, prompt_cache_key |
+| stream | POST | /v1/fim/completions#stream | `Fim::stream` → `ChatStream` | Complete | SSE chunks, [DONE] terminator |
 
-#### embeddings.py — `Embeddings` — Partial — P0
-| method | HTTP | path | operation_id | Rust equivalent | status | notes |
-|---|---|---|---|---|---|---|
-| create | POST | /v1/embeddings | embeddings_v1_embeddings_post | `mistral-api::embeddings::Embeddings::create/embed_all` | Partial | typed: model, input (One/Many), output_dimension, output_dtype. Missing: metadata, encoding_format. Response matches |
+#### embeddings.py — `Embeddings` — Complete — P0 (PR #12)
+| method | HTTP | path | Rust equivalent | status | notes |
+|---|---|---|---|---|---|
+| create | POST | /v1/embeddings | `embeddings::Embeddings::create/embed_all` | Complete | model, input (One/Many), output_dimension, output_dtype, metadata, encoding_format |
 
-#### models_.py — `Models` — Partial — P0
-| method | HTTP | path | operation_id | Rust equivalent | status | notes |
-|---|---|---|---|---|---|---|
-| list | GET | /v1/models | list_models_v1_models_get | `models::Models::list` | Partial | query params provider, model not supported |
-| retrieve | GET | /v1/models/{model_id} | retrieve_model_v1_models__model_id__get | `models::Models::get` → `ModelCard` | Partial | extra capability flags (embedding, audio_*, unified_resources) only via extra |
-| delete | DELETE | /v1/models/{model_id} | delete_model_v1_models__model_id__delete | none | Missing | `DeleteModelResponse` |
-| update | PATCH | /v1/fine_tuning/models/{model_id} | jobs_api_routes_fine_tuning_update_fine_tuned_model | none | Missing | body: name, description |
-| archive | POST | /v1/fine_tuning/models/{model_id}/archive | jobs_api_routes_fine_tuning_archive_fine_tuned_model | none | Missing | `ArchiveModelResponse` |
-| unarchive | DELETE | /v1/fine_tuning/models/{model_id}/archive | jobs_api_routes_fine_tuning_unarchive_fine_tuned_model | none | Missing | |
+#### models_.py — `Models` — Complete — P0 (PR #8)
+| method | HTTP | path | Rust equivalent | status | notes |
+|---|---|---|---|---|---|
+| list | GET | /v1/models | `models::Models::list` | Complete | query params provider, model |
+| retrieve | GET | /v1/models/{model_id} | `models::Models::get` → `ModelCard` | Complete | full capability flags |
+| delete | DELETE | /v1/models/{model_id} | `models::Models::delete` | Complete | `DeleteModelResponse` |
+| update | PATCH | /v1/fine_tuning/models/{model_id} | `models::Models::update` | Complete | body: name, description |
+| archive | POST | /v1/fine_tuning/models/{model_id}/archive | `models::Models::archive` | Complete | `ArchiveModelResponse` |
+| unarchive | DELETE | /v1/fine_tuning/models/{model_id}/archive | `models::Models::unarchive` | Complete | |
 
-#### ocr.py — `Ocr` — Partial — P0
-| method | HTTP | path | operation_id | Rust equivalent | status | notes |
-|---|---|---|---|---|---|---|
-| process | POST | /v1/ocr | ocr_v1_ocr_post | `mistral-api::ocr::Ocr::process` | Partial | typed: model, document (url/image/file/other), pages, include_image_base64, table_format. Missing: image_limit, image_min_size, bbox_annotation_format, document_annotation_format, document_annotation_prompt, extract_header, extract_footer, include_blocks, confidence_scores_granularity. Response (pages, blocks, dimensions, images, usage) covered |
+#### ocr.py — `Ocr` — Complete — P0 (PR #12)
+| method | HTTP | path | Rust equivalent | status | notes |
+|---|---|---|---|---|---|
+| process | POST | /v1/ocr | `ocr::Ocr::process` | Complete | all option fields: image_limit, image_min_size, bbox/document_annotation_format, document_annotation_prompt, extract_header/footer, include_blocks, confidence_scores_granularity, pages, include_image_base64; response (pages, blocks, dimensions, images, usage) covered |
 
-#### files.py — `Files` — Partial — P0
-| method | HTTP | path | operation_id | Rust equivalent | status | notes |
-|---|---|---|---|---|---|---|
-| upload | POST | /v1/files (multipart) | files_api_routes_upload_file | `files::Files::upload` | Partial | missing multipart fields expiry, visibility |
-| list | GET | /v1/files | files_api_routes_list_files | `files::Files::list` | Partial | missing query params include_total, sample_type, source, search, mimetypes |
-| retrieve | GET | /v1/files/{file_id} | files_api_routes_retrieve_file | `files::Files::get` | Complete | `FileObject` full |
-| delete | DELETE | /v1/files/{file_id} | files_api_routes_delete_file | `files::Files::delete` | Complete | `DeletedFile` |
-| download | GET | /v1/files/{file_id}/content | files_api_routes_download_file | `files::Files::download` → `RawStream` | Complete | |
-| get_signed_url | GET | /v1/files/{file_id}/url | files_api_routes_get_signed_url | none | Missing | query expiry (hours, 1–168, default 24); `GetSignedURLResponse` |
+#### files.py — `Files` — Complete — P0 (PR #9)
+| method | HTTP | path | Rust equivalent | status | notes |
+|---|---|---|---|---|---|
+| upload | POST | /v1/files (multipart) | `files::Files::upload` | Complete | incl. expiry, visibility |
+| list | GET | /v1/files | `files::Files::list` | Complete | include_total, sample_type, source, search, mimetypes |
+| retrieve | GET | /v1/files/{file_id} | `files::Files::get` | Complete | `FileObject` full |
+| delete | DELETE | /v1/files/{file_id} | `files::Files::delete` | Complete | `DeletedFile` |
+| download | GET | /v1/files/{file_id}/content | `files::Files::download` → `RawStream` | Complete | |
+| get_signed_url | GET | /v1/files/{file_id}/url | `files::Files::signed_url` | Complete | query expiry (hours, 1–168, default 24); `SignedUrlResponse` |
 
 ### Agents & conversations
 
-#### agents.py — `Agents` — Missing — P0
-| method | HTTP | path | operation_id | Rust equivalent | status | notes |
-|---|---|---|---|---|---|---|
-| complete | POST | /v1/agents/completions | agents_completion_v1_agents_completions_post | none | Missing | `AgentsCompletionRequest`: agent_id, messages, max/min_tokens, stop, random_seed, metadata, response_format, tools, tool_choice, penalties, top_k, logprobs family, n, prediction, parallel_tool_calls, reasoning_effort, prompt_mode, guardrails, prompt_cache_key, service_tier |
-| stream | POST | /v1/agents/completions#stream | stream_agents | none | Missing | SSE `CompletionEvent` chunks |
+#### agents.py — `Agents` — Complete — P0 (PR #11)
+| method | HTTP | path | Rust equivalent | status | notes |
+|---|---|---|---|---|---|
+| complete | POST | /v1/agents/completions | `mistral-conversations::agents_v1::AgentsV1::complete` → chat `ChatResponse` | Complete | agent_id + chat messages + white-listed completion fields |
+| stream | POST | /v1/agents/completions#stream | `AgentsV1::stream` → `ChatStream` | Complete | SSE `CompletionChunk` chunks, [DONE] sentinel |
 
-#### beta_agents.py — `BetaAgents` — Missing — P0 (v1 agents CRUD; Rust has only v2 `/v2/agents/agents` with a different shape)
-| method | HTTP | path | operation_id |
-|---|---|---|---|
-| create | POST | /v1/agents | agents_api_v1_agents_create |
-| list | GET | /v1/agents | agents_api_v1_agents_list |
-| list_pages | GET | /v1/agents/pages | agents_api_v1_agents_list_pages |
-| get | GET | /v1/agents/{agent_id} | agents_api_v1_agents_get |
-| update | PATCH | /v1/agents/{agent_id} | agents_api_v1_agents_update |
-| delete | DELETE | /v1/agents/{agent_id} | agents_api_v1_agents_delete |
-| update_version | PATCH | /v1/agents/{agent_id}/version | agents_api_v1_agents_update_version |
-| list_versions | GET | /v1/agents/{agent_id}/versions | agents_api_v1_agents_list_versions |
-| get_version | GET | /v1/agents/{agent_id}/versions/{version} | agents_api_v1_agents_get_version |
-| create_version_alias | PUT | /v1/agents/{agent_id}/aliases | agents_api_v1_agents_create_or_update_alias |
-| list_version_aliases | GET | /v1/agents/{agent_id}/aliases | agents_api_v1_agents_list_version_aliases |
-| delete_version_alias | DELETE | /v1/agents/{agent_id}/aliases | agents_api_v1_agents_delete_alias |
+#### beta_agents.py — `BetaAgents` — Complete — P0 (PR #15)
+All 12 `/v1/agents*` CRUD/version/alias endpoints typed in `mistral-conversations::agents_crud` (create, list, list_pages, get, update PATCH, delete, update_version, list_versions, get_version, create_version_alias PUT, list_version_aliases, delete_version_alias), reusing `CompletionArgs`/`ConversationTool`/`GuardrailConfig`; lenient `Agent`/`AgentListPage`/`AgentAliasResponse`; `AgentListFilter` shared by list+list_pages. v1 `CreateAgentRequest`: model, name, instructions, tools, completion_args, guardrails, description, handoffs, metadata, version_message.
 
-All Missing in Rust. v1 `CreateAgentRequest`: model, name, instructions, tools, completion_args, guardrails, description, handoffs, metadata, version_message.
+#### conversations.py — `Conversations` — Complete — P0 (PR #10)
+All 11 `/v1/conversations*` endpoints in the new `mistral-conversations` crate incl. 3 SSE streams (start/append/restart + `_stream` variants injecting `stream: true` with `Accept: text/event-stream` → `ConversationStream` of `ConversationEvent`): start, list, get, delete, append, get_history, get_messages, restart, start_stream, append_stream, restart_stream. Typed requests (Nullable tri-state, extra round-trip, TYPED_FIELDS guards), `Entry` union (6 variants + Unknown), Conversation Agent/Model union, `CompletionArgs`, `ConversationTool` union, `ToolCallConfirmation`.
 
-#### conversations.py — `Conversations` — Missing — P0
-| method | HTTP | path | operation_id | notes |
-|---|---|---|---|---|
-| start | POST | /v1/conversations | agents_api_v1_conversations_start | `ConversationRequest`: inputs, store, handoff_execution, instructions, tools, completion_args, guardrails, name, description, metadata, agent_id, agent_version, model |
-| list | GET | /v1/conversations | agents_api_v1_conversations_list | |
-| get | GET | /v1/conversations/{conversation_id} | agents_api_v1_conversations_get | |
-| delete | DELETE | /v1/conversations/{conversation_id} | agents_api_v1_conversations_delete | |
-| append | POST | /v1/conversations/{conversation_id} | agents_api_v1_conversations_append | inputs, store, handoff_execution, completion_args, tool_confirmations |
-| get_history | GET | /v1/conversations/{conversation_id}/history | agents_api_v1_conversations_history | |
-| get_messages | GET | /v1/conversations/{conversation_id}/messages | agents_api_v1_conversations_messages | |
-| restart | POST | /v1/conversations/{conversation_id}/restart | agents_api_v1_conversations_restart | from_entry_id, inputs, store, … |
-| start_stream | POST | /v1/conversations#stream | agents_api_v1_conversations_start_stream | SSE `ConversationEvents` |
-| append_stream | POST | /v1/conversations/{conversation_id}#stream | agents_api_v1_conversations_append_stream | SSE |
-| restart_stream | POST | /v1/conversations/{conversation_id}/restart#stream | agents_api_v1_conversations_restart_stream | SSE |
+#### connectors.py — `Connectors` — Complete — P1 (PR #41)
+All 22 `/v1/connectors*` endpoints in `mistral-api::connectors`: create/list/get/update/delete; get_auth_url; share/unshare (+organization variants); activate/deactivate_for_consumer; call_tool; list_tools; get_authentication_methods; list/delete/create/update credentials (organization/workspace/user). MCP/HTTP client factories remain local helpers in Python (not routes).
 
-All Missing; nearest Rust analog is v2 `sessions` (`/v2/agents/sessions`) — different version, paths, fields (no delete/messages/restart).
+#### skills.py — `Skills` — Complete — P2 (PR #44)
+9 endpoints on `/v2/skills` + versions in `mistral-api::skills`.
 
-#### connectors.py — `Connectors` — Missing — P1 (21 endpoints, all `/v1/connectors*`)
-create/list/get/update/delete; get_auth_url; share/unshare (+organization variants); activate/deactivate_for_consumer; call_tool; list_tools; get_authentication_methods; list/delete/create/update credentials (organization/workspace/user); MCP/HTTP client factories are local helpers. Rust models connectors only as opaque `connectors: Vec<Value>` on v2 `CreateAgent`.
-
-#### skills.py — `Skills` — Missing — P2 (9 endpoints on `/v2/skills` + versions)
-#### beta_prompts.py — `BetaPrompts` — Missing — P2 (9 endpoints on `/v2/prompts` + versions)
+#### beta_prompts.py — `BetaPrompts` — Complete — P2 (PR #45)
+9 endpoints on `/v2/prompts` + versions in `mistral-api::prompts`.
 
 ### Workflows & executions
 
-#### workflows.py — `Workflows` — Missing — P0 (12 endpoints)
-| method | HTTP | path |
-|---|---|---|
-| get_workflows | GET | /v1/workflows |
-| get_workflow_registrations | GET | /v1/workflows/registrations |
-| execute_workflow | POST | /v1/workflows/{workflow_identifier}/execute |
-| execute_workflow_registration | POST | /v1/workflows/registrations/{workflow_registration_id}/execute |
-| get_workflow | GET | /v1/workflows/{workflow_identifier} |
-| update_workflow | PUT | /v1/workflows/{workflow_identifier} |
-| get_workflow_registration | GET | /v1/workflows/registrations/{workflow_registration_id} |
-| bulk_archive_workflows | PUT | /v1/workflows/archive |
-| bulk_unarchive_workflows | PUT | /v1/workflows/unarchive |
-| add_workflow_tags | POST | /v1/workflows/{workflow_identifier}/tags |
-| archive_workflow | PUT | /v1/workflows/{workflow_identifier}/archive |
-| unarchive_workflow | PUT | /v1/workflows/{workflow_identifier}/unarchive |
+#### workflows.py — `Workflows` — Complete — P0 (12 endpoints)
+`mistral-workflows::control_plane` (12 fns): get_workflows, get_workflow_registrations, execute_workflow, execute_workflow_registration, get_workflow, update_workflow, get_workflow_registration, bulk_archive_workflows, bulk_unarchive_workflows, add_workflow_tags, archive_workflow, unarchive_workflow. `execute_workflow_and_wait` / `wait_for_workflow_completion` are client-side polling wrappers, not routes.
 
-`execute_workflow_and_wait` / `wait_for_workflow_completion` are client-side polling wrappers, not routes.
+#### executions.py — `Executions` — Complete — P0 (17 endpoints, all `/v1/workflows/executions*`)
+`mistral-workflows::executions` (17 fns): get/history; signal, query, terminate, cancel, reset, update (+ batch terminate/cancel); trace info/otel/summary/events; stream (SSE); logs + logs/stream (SSE). Bodies: `SignalInvocationBody`, `QueryInvocationBody`, `ResetInvocationBody`, `UpdateInvocationBody`, `BatchExecutionBody`.
 
-#### executions.py — `Executions` — Missing — P0 (17 endpoints, all `/v1/workflows/executions*`)
-get/history; signal, query, terminate, cancel, reset, update (+ batch terminate/cancel); trace info/otel/summary/events; stream (SSE); logs + logs/stream (SSE). Bodies: `SignalInvocationBody`, `QueryInvocationBody`, `ResetInvocationBody`, `UpdateInvocationBody`, `BatchExecutionBody`.
+#### workflows_runs.py — `WorkflowsRuns` — Complete — P0
+`mistral-workflows::runs_events`: list_runs `GET /v1/workflows/runs`; get_run `GET /v1/workflows/runs/{run_id}`; get_run_history `GET /v1/workflows/runs/{run_id}/history`.
 
-#### workflows_runs.py — `WorkflowsRuns` — Missing — P0
-list_runs `GET /v1/workflows/runs`; get_run `GET /v1/workflows/runs/{run_id}`; get_run_history `GET /v1/workflows/runs/{run_id}/history`.
+#### workflows_events.py + events.py — Complete — P0
+`mistral-workflows::runs_events`: get_stream_events `GET /v1/workflows/events/stream` (SSE, Last-Event-ID resume); get_workflow_events `GET /v1/workflows/events/list` (events.py is a duplicate mount of the same surface).
 
-#### workflows_events.py — `WorkflowsEvents` — Missing — P0
-get_stream_events `GET /v1/workflows/events/stream` (SSE, Last-Event-ID resume); get_workflow_events `GET /v1/workflows/events/list`.
+#### metrics.py — `Metrics` — Complete — P0
+`mistral-workflows::runs_events`: get_workflow_metrics `GET /v1/workflows/{workflow_name}/metrics`.
 
-#### events.py — `Events` — Missing — P0
-Same `/v1/workflows/events/stream` + `/v1/workflows/events/list` surface (duplicate mount of workflows_events).
+#### schedules.py — `Schedules` — Complete — P0 (8 endpoints on `/v1/workflows/schedules`)
+`mistral-workflows::schedules` (8 fns): get_schedules, schedule_workflow, get_schedule, unschedule_workflow, update_schedule, pause_schedule, resume_schedule, trigger_schedule.
 
-#### metrics.py — `Metrics` — Missing — P0
-get_workflow_metrics `GET /v1/workflows/{workflow_name}/metrics`.
+#### deployments.py — `Deployments` — Complete — P0 (14 endpoints on `/v1/workflows/deployments*`)
+`mistral-workflows::deployments` (14 fns): unharden, list, create, update, delete, get, stop, start, restart, list workers, get/create archive, get/stream logs (SSE).
 
-#### schedules.py — `Schedules` — Missing — P0 (8 endpoints on `/v1/workflows/schedules`)
-get_schedules, schedule_workflow, get_schedule, unschedule_workflow, update_schedule, pause_schedule, resume_schedule, trigger_schedule.
-
-#### deployments.py — `Deployments` — Missing — P0 (14 endpoints on `/v1/workflows/deployments*`)
-unharden, list, create, update, delete, get, stop, start, restart, list workers, get/create archive, get/stream logs (SSE).
-
-#### triggers.py — `Triggers` — Missing — P1 (5 endpoints on `/v1/triggers` + `/{id}/events`)
+#### triggers.py — `Triggers` — In flight — P1 (5 endpoints on `/v1/triggers` + `/{id}/events`)
+Implemented on PR #28 branch `feat/v2-mistral-sdk-triggers` (5 fns in `mistral-workflows`, local gates green on c8fc34e, merges cleanly with main). Woodpecker pipeline 62 FAIL, logs unreachable from this VM; retrigger awaiting Kevin's answer on `ci-pipeline-62-failed-2100`. **Only unmerged module.**
 
 ### Batch, jobs, classifiers
 
-#### batch.py + jobs.py — `Batch`/`Jobs` — Missing — P1 (5 endpoints on `/v1/batch/jobs`)
-list, create (`CreateBatchJobRequest`: endpoint enum incl. /v1/chat/completions, /v1/embeddings, /v1/fim/completions, /v1/moderations, /v1/ocr, /v1/classifications, /v1/conversations, /v1/audio/transcriptions; input_files, requests, model, agent_id, metadata, timeout_hours), get, delete, cancel.
+#### batch.py + jobs.py — `Batch`/`Jobs` — Complete — P1 (5 endpoints on `/v1/batch/jobs`)
+`mistral-api::batch` (PR #17): list (filters incl. repeated status, metadata[key]=value, order_by), create (`ApiEndpoint` enum incl. /v1/chat/completions, /v1/embeddings, /v1/fim/completions, /v1/moderations, /v1/ocr, /v1/classifications, /v1/conversations, /v1/audio/transcriptions; input_files or inline request lines), get, delete, cancel. `jobs.py` in client-python v3.11 aliases the same `/v1/batch/jobs*` paths. Lenient `BatchJob`/`BatchError`/`ListBatchJobsResponse`/`DeleteBatchJobResponse` with extra round-trip.
 
-#### classifiers.py — `Classifiers` — Missing — P1 (4 endpoints)
-moderate `POST /v1/moderations`; moderate_chat `POST /v1/chat/moderations`; classify `POST /v1/classifications`; classify_chat `POST /v1/chat/classifications`.
+#### classifiers.py — `Classifiers` — Complete — P1 (4 endpoints)
+`mistral-api::classifiers` (PR #14, #16): moderate `POST /v1/moderations`; moderate_chat `POST /v1/chat/moderations`; classify `POST /v1/classifications`; classify_chat `POST /v1/chat/classifications`. Text sent under wire key `input` (str|list), metadata/queries Nullable, extra round-trip, TYPED_KEYS guards; lenient responses.
 
-#### scorers.py — `Scorers` — Missing — P1 (4 endpoints on `/v1/observability/scorers`)
-list, create (llm_judge config), get, update (PATCH).
+#### scorers.py — `Scorers` — Complete — P1 (4 endpoints on `/v1/observability/scorers`)
+`mistral-api::scorers` (PR #30): list, create (llm_judge config), get, update (PATCH).
 
-#### optimizations.py — `Optimizations` — Missing — P1 (3 endpoints on `/v1/observability/optimizations` + trials)
+#### optimizations.py — `Optimizations` — Complete — P1 (3 endpoints on `/v1/observability/optimizations` + trials)
+`mistral-api::optimizations` (PR #31).
 
 ### Audio / speech / realtime
 
-All Missing; no WS transport in the Rust SDK, so `wss://…/v1/audio/transcriptions/realtime` and `wss://…/v1/audio/speech/realtime` are unreachable even via the escape hatch.
-
-| module | priority | endpoints |
-|---|---|---|
-| audio.py (aggregator: speech/transcriptions/voices/sessions/agents + realtime WS) | P1 | — |
-| audio_agents.py `/v1/audio/agents*` | P1 | 7 (list/create/get/update/delete/list_versions/list_sessions) |
-| audio_sessions.py `/v1/audio/sessions*` | P1 | 4 (create/get/update/close) |
-| speech.py `POST /v1/audio/speech` (+stream SSE) | P1 | 1 — TTS; input, model, voice_id, ref_audio, response_format, watermarking, expressiveness, phoneme_hints, conversation_history, stream |
-| transcriptions.py `POST /v1/audio/transcriptions` (+#stream) | P1 | 2 — STT multipart; model, file/file_url/file_id, language, diarize, speaker_references, timestamp_granularities |
-| realtime.py + realtime_sessions.py `POST /v1/client/sessions` + WS | P2 | 1 + WS |
-| voices.py `/v1/audio/voices*` + `/v2/audio/voices` | P2 | 7 |
-| watermarking.py `POST /v1/watermarking/detect` (json + multipart) | P2 | 2 |
+| module | status | priority | endpoints | Rust coverage |
+|---|---|---|---|---|
+| audio.py (aggregator: speech/transcriptions/voices/sessions/agents + realtime WS) | Complete | P1 | — | submodules below; WS realtime excepted |
+| audio_agents.py `/v1/audio/agents*` | Complete | P1 | 7 | `mistral-api::audio_agents` (PR #42): list/create/get/update/delete/list_versions/list_sessions |
+| audio_sessions.py `/v1/audio/sessions*` | Complete | P1 | 4 | `mistral-api::audio_sessions` (PR #50): create/get/update/close |
+| speech.py `POST /v1/audio/speech` (+stream SSE) | Complete | P1 | 1 | `mistral-api::speech`: complete + stream — TTS; input, model, voice_id, ref_audio, response_format, watermarking, expressiveness, phoneme_hints, conversation_history, stream |
+| transcriptions.py `POST /v1/audio/transcriptions` (+#stream) | Complete | P1 | 2 | `mistral-api::transcriptions` (PR #18): STT multipart (model, file/file_url/file_id, language, diarize, speaker_references, timestamp_granularities, context_bias) + SSE stream |
+| realtime.py + realtime_sessions.py `POST /v1/client/sessions` + WS | Partial | P2 | 1 + WS | `mistral-api::realtime_sessions` (PR #39) covers `POST /v1/client/sessions`; **no WS transport in the Rust SDK**, so `wss://…/v1/audio/transcriptions/realtime` and `wss://…/v1/audio/speech/realtime` are unreachable even via the escape hatch |
+| voices.py `/v1/audio/voices*` + `/v2/audio/voices` | Complete | P2 | 7 | `mistral-api::voices` |
+| watermarking.py `POST /v1/watermarking/detect` (json + multipart) | Complete | P2 | 2 | `mistral-api::watermarking` (PR #49) |
 
 ### Libraries / documents / RAG
 
-All Missing (P1); `/v1/libraries` is distinct from `/v1/files`.
-
-| module | endpoints |
-|---|---|
-| libraries.py `/v1/libraries*` | 6 CRUD + deprecated PUT alias + share list/create/delete (via accesses.py) |
-| documents.py `/v1/libraries/{library_id}/documents*` | 11 (list/upload/get/update/delete/text_content/status/signed-url/extracted-text-signed-url/reprocess + deprecated PUT) |
-| rag.py | aggregator (ingestion_pipeline_configurations) |
-| search_indexes.py `/v1/context/search-indexes*` | 15 (CRUD, ingest/delete documents, search, navigate, read, grep, get_chunk, summary get/generate/set) |
-| ingestion_pipeline_configurations.py `/v1/rag/ingestion_pipeline_configurations*` | 3 (list, register PUT, update_run_info) |
-| accesses.py `/v1/libraries/{library_id}/share` | 3 (list/update_or_create/delete) — P1 |
+| module | status | endpoints | Rust coverage |
+|---|---|---|---|
+| libraries.py `/v1/libraries*` | Complete (P1) | 6 CRUD + deprecated PUT alias + share list/create/delete (via accesses.py) | `mistral-api::libraries` (PR #35) |
+| documents.py `/v1/libraries/{library_id}/documents*` | Complete (P1) | 11 (list/upload/get/update/delete/text_content/status/signed-url/extracted-text-signed-url/reprocess + deprecated PUT) | `mistral-api::documents` (PR #36) |
+| rag.py | Complete (P1) | aggregator (ingestion_pipeline_configurations) | `mistral-api::ingestion_pipelines` (PR #40) |
+| search_indexes.py `/v1/context/search-indexes*` | Complete (P1) | 15 (CRUD, ingest/delete documents, search, navigate, read, grep, get_chunk, summary get/generate/set) | `mistral-api::search_indexes` (PR #37) |
+| ingestion_pipeline_configurations.py `/v1/rag/ingestion_pipeline_configurations*` | Complete (P1) | 3 (list, register PUT, update_run_info) | `mistral-api::ingestion_pipelines` (PR #40) |
+| accesses.py `/v1/libraries/{library_id}/share` | Complete (P1) | 3 (list/update_or_create/delete) | `mistral-api::libraries` share ACLs (PR #35) |
 
 ### Observability / evaluations / datasets
 
-All Missing; everything under `/v1/observability/*` reachable only via `Client::send(RawRequest)`.
-
-| module | priority | endpoints |
-|---|---|---|
-| observability.py | P1 | aggregator |
-| logs.py `/v1/observability/logs*` | P1 | 3 (search POST, fields, field options) |
-| spans.py `/v1/observability/spans*` | P1 | 11 (search/aggregate/evaluations search+aggregate/latest, pipeline-results, fields+options) |
-| traces.py `/v1/observability/traces*` | P1 | 7 (search/aggregate/fields/get/spans/span/options) |
-| evaluations.py + evaluations_projects/records/runs | P2 | 17 (pipelines CRUD, evaluations_v2, runs search/compare/statistics, records) |
-| datasets.py + datasets_records.py | P2 | 19 (dataset CRUD, records CRUD/bulk, imports from file/spans/dataset, export jsonl, tasks) |
+| module | status | priority | endpoints | Rust coverage |
+|---|---|---|---|---|
+| observability.py | Complete | P1 | aggregator | submodules below |
+| logs.py `/v1/observability/logs*` | Complete | P1 | 3 (search POST, fields, field options) | `mistral-api::logs` (PR #33) |
+| spans.py `/v1/observability/spans*` | Complete | P1 | 11 (search/aggregate/evaluations search+aggregate/latest, pipeline-results, fields+options) | `mistral-api::spans` (PR #34) |
+| traces.py `/v1/observability/traces*` | Complete | P1 | 7 (search/aggregate/fields/get/spans/span/options) | `mistral-api::traces` (PR #32) |
+| evaluations.py + evaluations_projects/records/runs | Complete | P2 | 17 (pipelines CRUD, evaluations_v2, runs search/compare/statistics, records) | `mistral-api::evaluations` (PR #47) |
+| datasets.py + datasets_records.py | Complete | P2 | 19 (dataset CRUD, records CRUD/bulk, imports from file/spans/dataset, export jsonl, tasks) | `mistral-api::datasets` (PR #48) |
 
 ### Platform / admin
 
-| module | priority | endpoints | notes |
-|---|---|---|---|
-| webhooks.py `/v1/webhooks*` | P1 | 5 | list/create/get/delete/get_signing_secret — signing secret is the blocker for verifying inbound webhooks |
-| billing.py `/v1/billing/*` | P2 | 2 | get_budget, get_subscription |
-| users.py | P2 | 4 | `/v1/users/me`, organizations, workspaces, `/v1/whoami` |
-| service_accounts.py `/v1/service-accounts*` | P2 | 8 | CRUD + roles |
+| module | status | priority | endpoints | notes |
+|---|---|---|---|---|
+| webhooks.py `/v1/webhooks*` | Complete | P1 | 5 | `mistral-workflows::webhooks` (PR #29): list/create/get/delete/get_signing_secret |
+| billing.py `/v1/billing/*` | Complete | P2 | 2 | `mistral-api::billing` (PR #38): get_budget, get_subscription |
+| users.py | Complete | P2 | 4 | `mistral-api::users` (PR #46): `/v1/users/me`, organizations, workspaces, `/v1/whoami` |
+| service_accounts.py `/v1/service-accounts*` | Complete | P2 | 8 | `mistral-api::service_accounts` (PR #43): CRUD + roles |
 
 ## Conventions for bridging (Units 2..N)
 
