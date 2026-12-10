@@ -9,6 +9,10 @@ use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue, RETRY_AFTER, USE
 use url::Url;
 
 use crate::admission::Admission;
+use crate::auth::{
+    Auth, CachedToken, ClientSecret, OAuth2ClientCredentials, ServiceAccountAuth, TokenCache,
+    bearer_header, read_token_file,
+};
 use crate::common::{
     ApiKey, BodyRead, Idempotency, RawBody, RawRequest, RawResponse, RequestOptions, RespChunks,
     RetryPolicy, StreamOptions, ValidationBody, gen_boundary, multipart_body, rate_limit_headers,
@@ -57,7 +61,8 @@ impl std::fmt::Debug for Client {
 
 struct Inner {
     http: reqwest::Client,
-    api_key: ApiKey,
+    auth: Auth,
+    token_cache: TokenCache,
     base_url: String,
     base: Url,
     timeout: Duration,
@@ -66,6 +71,87 @@ struct Inner {
     max_body_bytes: usize,
     user_agent: String,
     wall_clock: WallClock,
+}
+
+impl Inner {
+    /// Resolves the `Authorization` header value for one request: the
+    /// static API key, the service-account token file (re-read every
+    /// request, so rotation is picked up), or a cached `OAuth2` access
+    /// token, exchanged again when close to expiry.
+    async fn resolve_authorization(&self) -> Result<String, Error> {
+        match &self.auth {
+            Auth::ApiKey(key) => Ok(format!("Bearer {}", key.expose())),
+            Auth::ServiceAccount(ServiceAccountAuth::TokenFile { path }) => {
+                Ok(bearer_header(&read_token_file(path)?))
+            }
+            Auth::ServiceAccount(ServiceAccountAuth::OAuth2ClientCredentials(cfg)) => {
+                self.oauth2_authorization(cfg).await
+            }
+        }
+    }
+
+    /// The `OAuth2` `client_credentials` authorization: a cached token while
+    /// it is fresh, otherwise a token-endpoint exchange.
+    async fn oauth2_authorization(&self, cfg: &OAuth2ClientCredentials) -> Result<String, Error> {
+        let now = (self.wall_clock)();
+        {
+            let cache = self.token_cache.lock().await;
+            if let Some(cached) = cache.as_ref()
+                && now.as_second() + i64::try_from(cfg.refresh_margin.as_secs()).unwrap_or(i64::MAX)
+                    < cached.expires_at_unix
+            {
+                return Ok(bearer_header(cached.token.expose()));
+            }
+        }
+        let form = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("grant_type", "client_credentials")
+            .append_pair("client_id", &cfg.client_id)
+            .append_pair("client_secret", cfg.client_secret.expose())
+            .finish();
+        let response = self
+            .http
+            .post(&cfg.token_url)
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(form)
+            .timeout(self.timeout)
+            .send()
+            .await
+            .map_err(|source| Error::Auth {
+                message: format!("token endpoint request failed: {source}"),
+            })?;
+        let status = response.status().as_u16();
+        let body = response.bytes().await.map_err(|source| Error::Auth {
+            message: format!("token endpoint body read failed: {source}"),
+        })?;
+        if !(200..300).contains(&status) {
+            return Err(Error::Auth {
+                message: format!("token endpoint answered http {status}"),
+            });
+        }
+        #[derive(serde::Deserialize)]
+        struct TokenResponse {
+            access_token: String,
+            #[serde(default)]
+            expires_in: Option<i64>,
+        }
+        let parsed: TokenResponse =
+            serde_json::from_slice(&body).map_err(|source| Error::Auth {
+                message: format!("token endpoint body is not a token response: {source}"),
+            })?;
+        if parsed.access_token.is_empty() {
+            return Err(Error::Auth {
+                message: "token endpoint returned an empty access_token".to_owned(),
+            });
+        }
+        let expires_in = parsed.expires_in.unwrap_or(3600).max(0);
+        let cached = CachedToken {
+            token: ClientSecret::new(parsed.access_token.clone()),
+            expires_at_unix: now.as_second() + expires_in,
+        };
+        let mut cache = self.token_cache.lock().await;
+        *cache = Some(cached);
+        Ok(bearer_header(&parsed.access_token))
+    }
 }
 
 /// The wall clock the client reads to turn an HTTP-date `Retry-After` into a
@@ -77,7 +163,15 @@ impl Client {
     /// Starts building a client with the given API key.
     #[must_use]
     pub fn builder(api_key: ApiKey) -> ClientBuilder {
-        ClientBuilder::new(api_key)
+        ClientBuilder::new(Auth::ApiKey(api_key))
+    }
+
+    /// Starts building a client with the given authentication: a static
+    /// [`ApiKey`] or service-account auth (token file / `OAuth2`
+    /// `client_credentials`).
+    #[must_use]
+    pub fn builder_auth(auth: Auth) -> ClientBuilder {
+        ClientBuilder::new(auth)
     }
 
     /// Builds a client from `MISTRAL_API_KEY` in the environment.
@@ -114,9 +208,10 @@ impl Client {
         &self.0.base
     }
 
-    /// The API key, for the WebSocket handshake's `Authorization` header.
-    pub(crate) fn api_key(&self) -> &ApiKey {
-        &self.0.api_key
+    /// The `Authorization` header value for the WebSocket handshake,
+    /// resolving service-account auth (token file / `OAuth2`) as needed.
+    pub(crate) async fn authorization(&self) -> Result<String, Error> {
+        self.0.resolve_authorization().await
     }
 
     /// The configured user agent, for the WebSocket handshake.
@@ -145,7 +240,8 @@ impl Client {
             None => self.0.timeout,
         };
         let max_retries = self.max_retries(opts.max_retries)?;
-        let prepared = self.prepare(&req)?;
+        let authorization = self.authorization_header().await?;
+        let prepared = self.prepare(&req, authorization)?;
         let mut attempts: u32 = 0;
         loop {
             attempts += 1;
@@ -185,7 +281,8 @@ impl Client {
             Some(limit) => Some(limit),
             None => Some(DEFAULT_IDLE_TIMEOUT),
         };
-        let prepared = self.prepare(&req)?;
+        let authorization = self.authorization_header().await?;
+        let prepared = self.prepare(&req, authorization)?;
         let mut attempts: u32 = 0;
         loop {
             attempts += 1;
@@ -229,7 +326,14 @@ impl Client {
     }
 
     /// Validates the request and builds the URL and headers, before any I/O.
-    fn prepare(&self, req: &RawRequest) -> Result<Prepared, Error> {
+    /// Resolves the `Authorization` header value and validates it as header
+    /// bytes.
+    async fn authorization_header(&self) -> Result<HeaderValue, Error> {
+        let value = self.0.resolve_authorization().await?;
+        HeaderValue::from_str(&value).map_err(|_| Error::InvalidConfig { field: "auth" })
+    }
+
+    fn prepare(&self, req: &RawRequest, authorization: HeaderValue) -> Result<Prepared, Error> {
         let path = req.path.as_str();
         if !path.starts_with('/') || path.starts_with("//") || path.contains("://") {
             return Err(Error::InvalidConfig { field: "path" });
@@ -265,6 +369,7 @@ impl Client {
         Ok(Prepared {
             url,
             headers,
+            authorization,
             method: req.method.clone(),
             body: req.body.clone(),
             multipart,
@@ -527,6 +632,7 @@ async fn classify_non2xx(mut resp: reqwest::Response, idempotency: Idempotency) 
 struct Prepared {
     url: Url,
     headers: Vec<(reqwest::header::HeaderName, reqwest::header::HeaderValue)>,
+    authorization: HeaderValue,
     method: reqwest::Method,
     body: RawBody,
     /// The pre-encoded multipart body and its content-type, when the body is
@@ -546,7 +652,7 @@ impl Prepared {
         let mut builder = inner
             .http
             .request(self.method.clone(), self.url.clone())
-            .header(AUTHORIZATION, format!("Bearer {}", inner.api_key.expose()))
+            .header(AUTHORIZATION, self.authorization.clone())
             .header(USER_AGENT, inner.user_agent.clone());
         if let Some(timeout) = timeout {
             builder = builder.timeout(timeout);
@@ -573,7 +679,7 @@ impl Prepared {
 
 /// The builder of a [`Client`].
 pub struct ClientBuilder {
-    api_key: ApiKey,
+    auth: Auth,
     base_url: String,
     timeout: Duration,
     retry: RetryPolicy,
@@ -599,9 +705,9 @@ impl std::fmt::Debug for ClientBuilder {
 }
 
 impl ClientBuilder {
-    fn new(api_key: ApiKey) -> Self {
+    fn new(auth: Auth) -> Self {
         Self {
-            api_key,
+            auth,
             base_url: DEFAULT_BASE_URL.to_owned(),
             timeout: DEFAULT_TIMEOUT,
             retry: RetryPolicy::default(),
@@ -679,8 +785,9 @@ impl ClientBuilder {
     ///
     /// [`Error::InvalidConfig`] naming the first bad field: `base_url`
     /// (scheme, or plaintext HTTP to a non-loopback host without opt-in),
-    /// `timeout` (zero), `max_retries` (above 10), `api_key` or `user_agent`
-    /// (not valid header bytes).
+    /// `timeout` (zero), `max_retries` (above 10), the auth fields (`api_key`,
+    /// `client_id`, `client_secret`, `token_url`, `auth`) or `user_agent`
+    /// (not valid header bytes / URL).
     pub fn build(self) -> Result<Client, Error> {
         let mut base_url = self.base_url;
         if base_url.ends_with('/') {
@@ -704,8 +811,38 @@ impl ClientBuilder {
                 field: "max_retries",
             });
         }
-        if HeaderValue::from_str(&format!("Bearer {}", self.api_key.expose())).is_err() {
-            return Err(Error::InvalidConfig { field: "api_key" });
+        match &self.auth {
+            Auth::ApiKey(key) => {
+                if HeaderValue::from_str(&format!("Bearer {}", key.expose())).is_err() {
+                    return Err(Error::InvalidConfig { field: "api_key" });
+                }
+            }
+            Auth::ServiceAccount(ServiceAccountAuth::TokenFile { path }) => {
+                if path.as_os_str().is_empty() {
+                    return Err(Error::InvalidConfig { field: "auth" });
+                }
+            }
+            Auth::ServiceAccount(ServiceAccountAuth::OAuth2ClientCredentials(cfg)) => {
+                if cfg.client_id.trim().is_empty() {
+                    return Err(Error::InvalidConfig { field: "client_id" });
+                }
+                if HeaderValue::from_str(cfg.client_secret.expose()).is_err() {
+                    return Err(Error::InvalidConfig {
+                        field: "client_secret",
+                    });
+                }
+                let token_url = Url::parse(&cfg.token_url)
+                    .map_err(|_| Error::InvalidConfig { field: "token_url" })?;
+                if !matches!(token_url.scheme(), "http" | "https") {
+                    return Err(Error::InvalidConfig { field: "token_url" });
+                }
+                if token_url.scheme() == "http"
+                    && !self.allow_insecure_http
+                    && !is_loopback_host(token_url.host_str())
+                {
+                    return Err(Error::InvalidConfig { field: "token_url" });
+                }
+            }
         }
         if HeaderValue::from_str(&self.user_agent).is_err() {
             return Err(Error::InvalidConfig {
@@ -720,7 +857,8 @@ impl ClientBuilder {
             .map_err(|source| Error::Transport { source })?;
         Ok(Client(Arc::new(Inner {
             http,
-            api_key: self.api_key,
+            auth: self.auth,
+            token_cache: Arc::new(tokio::sync::Mutex::new(None)),
             base_url,
             base,
             timeout: self.timeout,

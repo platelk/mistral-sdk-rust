@@ -33,6 +33,7 @@ mod stream;
 
 pub mod audio_agents;
 pub mod audio_sessions;
+pub mod auth;
 pub mod batch;
 pub mod billing;
 pub mod chat;
@@ -68,6 +69,9 @@ pub mod voices;
 pub mod watermarking;
 
 pub use admission::Admission;
+pub use auth::{
+    Auth, ClientSecret, DEFAULT_REFRESH_MARGIN, OAuth2ClientCredentials, ServiceAccountAuth,
+};
 pub use client::{Client, ClientBuilder, WallClock};
 pub use common::{
     ApiKey, Idempotency, LocPart, MultipartSpec, RawBody, RawRequest, RawResponse, RequestOptions,
