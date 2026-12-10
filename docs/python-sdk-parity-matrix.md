@@ -5,7 +5,7 @@ Status: Unit 1 deliverable of plan `1bcf1918-0490-5c6d-9ea6-55bb2ca023ba` (team 
 Sources:
 
 - Reference (read-only): `/opt/team/work/client-python` = `mistralai/client-python` @ `5af31d9b`, `src/mistralai/_version.py` = **3.11.0**. 70 files in `src/mistralai/client/` (51 with endpoints, ~586 `path=` call sites incl. async + `#stream` variants), 1259 generated models in `client/models/`.
-- Target: `/opt/team/work/mistral-sdk-rust` = `platelk/mistral-sdk-rust` @ `f7ec62d` (run 15 refresh), workspace version **0.2.1**, crates `mistral-api`, `mistral-agents`, `mistral-conversations`, `mistral-workflows`, `mistral-test-support`.
+- Target: `/opt/team/work/mistral-sdk-rust` = `platelk/mistral-sdk-rust` @ `9eb9139` (run 16 refresh), workspace version **0.2.1**, crates `mistral-api`, `mistral-agents`, `mistral-conversations`, `mistral-workflows`, `mistral-test-support`.
 
 Method: every client module's endpoints extracted (`def <name>` + `method=`/`path=`/`operation_id=` in `_build_request`), cross-checked against the Rust crates' typed surface (grep of `PATH` consts, `RawRequest::*`, `pub async fn`, request/response struct fields). Each module classified and prioritized. Async (`*_async`) variants mirror the sync method and are not listed separately.
 
@@ -46,7 +46,7 @@ Method: every client module's endpoints extracted (`def <name>` + `method=`/`pat
 | 26 | audio_sessions.py | AudioSessions | Complete | P1 | 4 | `mistral-api::audio_sessions` (PR #50) |
 | 27 | speech.py | Speech | Complete | P1 | 1 (+stream) | `mistral-api::speech`: complete + stream (TTS) |
 | 28 | transcriptions.py | Transcriptions | Complete | P1 | 2 | `mistral-api::transcriptions`: complete (multipart) + stream SSE (PR #18) |
-| 29 | realtime.py + realtime_sessions.py | Realtime | In flight | P2 | 1 + WS | `POST /v1/client/sessions` Complete (`mistral-api::realtime_sessions`, PR #39); `wss://…/v1/audio/transcriptions/realtime` + `/v1/audio/speech/realtime` on branch `feat/v2-mistral-sdk-realtime-ws` (`mistral-api::realtime_ws`, tokio-tungstenite WS transport, run 16) |
+| 29 | realtime.py + realtime_sessions.py | Realtime | Complete | P2 | 1 + WS | `POST /v1/client/sessions` (`mistral-api::realtime_sessions`, PR #39); `wss://…/v1/audio/transcriptions/realtime` + `/v1/audio/speech/realtime` (`mistral-api::realtime_ws`, PR #52, tokio-tungstenite WS transport) |
 | 30 | voices.py | Voices | Complete | P2 | 7 | `mistral-api::voices` `/v1/audio/voices*` + `/v2/audio/voices` |
 | 31 | watermarking.py | Watermarking | Complete | P2 | 2 | `mistral-api::watermarking`: detect JSON + multipart (PR #49) |
 | 32 | libraries.py | Libraries | Complete | P1 | 6 + share 3 | `mistral-api::libraries` CRUD + share/accesses (PR #35) |
@@ -71,21 +71,21 @@ Method: every client module's endpoints extracted (`def <name>` + `method=`/`pat
 
 Excluded as SDK infrastructure (not API surface): `basesdk.py`, `httpclient.py`, `sdk.py`, `sdkconfiguration.py`, `_hooks/`, `_version.py`, `errors/`, `types/`, `utils/`, `models/` (generated types), `__init__.py`. `beta.py` / `beta_context.py` are namespace containers (agents/context/prompts).
 
-**Totals (run 16, branch feat/v2-mistral-sdk-realtime-ws):** 50 API module groups, ~230 distinct endpoints. **Complete: 48. In flight: 2 (triggers PR #28; realtime WS, run 16). Partial: 0. Missing: 0.**
+**Totals (run 16, main @ 9eb9139):** 50 API module groups, ~230 distinct endpoints. **Complete: 49. In flight: 1 (triggers, PR #28). Partial: 0. Missing: 0.**
 
-## Current Rust coverage (main @ f7ec62d, run 15)
+## Current Rust coverage (main @ 9eb9139, run 16)
 
-- `mistral-api` (35 modules on the run-16 branch): chat (typed SSE), responses, fim, embeddings, models, ocr, files, batch, classifiers, connectors, datasets, documents, evaluations, ingestion_pipelines, libraries, logs, optimizations, prompts, realtime_sessions, realtime_ws (run 16), scorers, search_indexes, service_accounts, skills, spans, speech, traces, transcriptions, users, voices, watermarking, audio_agents, audio_sessions, billing + generic `Client::send(RawRequest)` / `Client::stream(RawRequest)` escape hatch + `mistral-api::sse` (`RawSseDecoder`/`SseDecoder<T>`); `mistral-test-support::StubServer` contract tests per endpoint.
+- `mistral-api` (35 modules): chat (typed SSE), responses, fim, embeddings, models, ocr, files, batch, classifiers, connectors, datasets, documents, evaluations, ingestion_pipelines, libraries, logs, optimizations, prompts, realtime_sessions, realtime_ws (PR #52), scorers, search_indexes, service_accounts, skills, spans, speech, traces, transcriptions, users, voices, watermarking, audio_agents, audio_sessions, billing + generic `Client::send(RawRequest)` / `Client::stream(RawRequest)` escape hatch + `mistral-api::sse` (`RawSseDecoder`/`SseDecoder<T>`); `mistral-test-support::StubServer` contract tests per endpoint.
 - `mistral-conversations`: all 11 `/v1/conversations*` (3 SSE streams), `agents_v1` (`/v1/agents/completions` + stream), `agents_crud` (12 `/v1/agents*` CRUD/version/alias).
 - `mistral-agents`: `/v2/agents/agents`, `/v2/agents/sessions*` incl. callbacks, `sse` re-export.
 - `mistral-workflows`: control_plane (12), executions (17), deployments (14), schedules (8), runs_events (runs 3 + events 2 + metrics 1), webhooks (5), whoami, worker_boot, `wf_v1` codec.
-- ~54 distinct `/v1|/v2` path templates typed across the workspace. Gates on main @ f7ec62d (run 15): `cargo fmt --check` clean, `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo nextest run --workspace` **552/552 passed, 8 skipped (live)**.
-- **WebSocket transport (run 16, in flight):** `mistral-api::realtime_ws` adds a tokio-tungstenite client (rustls platform verifier, `https`→`wss` / `http`→`ws`) for `wss://…/v1/audio/transcriptions/realtime` and `wss://…/v1/audio/speech/realtime`: typed handshake (`session.created`), `input_audio.*` / `input_text.*` / `session.update` messages, lenient event enums with an `Unknown` fallback and `extra` round-trip, loopback WS stub tests.
+- ~54 distinct `/v1|/v2` path templates typed across the workspace. Gates on branch 2c920dc (run 16, merged as 9eb9139): `cargo fmt --check` clean, `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo nextest run --workspace` **559/559 passed, 8 skipped (live)**.
+- **WebSocket transport (PR #52, merged):** `mistral-api::realtime_ws` is a tokio-tungstenite client (rustls platform verifier, `https`→`wss` / `http`→`ws`) for `wss://…/v1/audio/transcriptions/realtime` and `wss://…/v1/audio/speech/realtime`: typed handshake (`session.created`), `input_audio.*` / `input_text.*` / `session.update` messages, lenient event enums with an `Unknown` fallback and `extra` round-trip, loopback WS stub tests.
 
-## Remaining gaps (run 15)
+## Remaining gaps (run 16)
 
 1. **triggers.py (P1, 5 endpoints `/v1/triggers*`)** — implemented on PR #28 (`feat/v2-mistral-sdk-triggers`, local gates green on c8fc34e); Woodpecker pipeline 62 FAIL with logs unreachable from this VM; retrigger awaiting Kevin's answer on `ci-pipeline-62-failed-2100`. Merge once CI is green.
-2. **realtime WS (P2)** — implemented in run 16 on branch `feat/v2-mistral-sdk-realtime-ws` (`mistral-api::realtime_ws`): WS transport + typed transcription/speech connections + loopback stub tests; gates green locally (fmt, clippy -D warnings, nextest 559/559). Merge once CI is green.
+2. ~~realtime WS (P2)~~ — **done in run 16**: merged as PR #52 (`mistral-api::realtime_ws`, WS transport + typed transcription/speech connections + loopback stub tests; gates green: fmt, clippy -D warnings, nextest 559/559).
 
 Everything else in `client-python` v3.11.0 `client/` modules is typed in Rust on main.
 
@@ -216,7 +216,7 @@ Implemented on PR #28 branch `feat/v2-mistral-sdk-triggers` (5 fns in `mistral-w
 | audio_sessions.py `/v1/audio/sessions*` | Complete | P1 | 4 | `mistral-api::audio_sessions` (PR #50): create/get/update/close |
 | speech.py `POST /v1/audio/speech` (+stream SSE) | Complete | P1 | 1 | `mistral-api::speech`: complete + stream — TTS; input, model, voice_id, ref_audio, response_format, watermarking, expressiveness, phoneme_hints, conversation_history, stream |
 | transcriptions.py `POST /v1/audio/transcriptions` (+#stream) | Complete | P1 | 2 | `mistral-api::transcriptions` (PR #18): STT multipart (model, file/file_url/file_id, language, diarize, speaker_references, timestamp_granularities, context_bias) + SSE stream |
-| realtime.py + realtime_sessions.py `POST /v1/client/sessions` + WS | In flight | P2 | 1 + WS | `mistral-api::realtime_sessions` (PR #39) covers `POST /v1/client/sessions`; `mistral-api::realtime_ws` (run 16 branch) covers `wss://…/v1/audio/transcriptions/realtime` + `/v1/audio/speech/realtime` |
+| realtime.py + realtime_sessions.py `POST /v1/client/sessions` + WS | Complete | P2 | 1 + WS | `mistral-api::realtime_sessions` (PR #39) covers `POST /v1/client/sessions`; `mistral-api::realtime_ws` (PR #52) covers `wss://…/v1/audio/transcriptions/realtime` + `/v1/audio/speech/realtime` |
 | voices.py `/v1/audio/voices*` + `/v2/audio/voices` | Complete | P2 | 7 | `mistral-api::voices` |
 | watermarking.py `POST /v1/watermarking/detect` (json + multipart) | Complete | P2 | 2 | `mistral-api::watermarking` (PR #49) |
 
