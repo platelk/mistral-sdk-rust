@@ -672,6 +672,12 @@ impl Prepared {
                     .header(CONTENT_TYPE, content_type.clone())
                     .body(bytes.clone())
             }
+            RawBody::Bytes {
+                bytes,
+                content_type,
+            } => builder
+                .header(CONTENT_TYPE, content_type.clone())
+                .body(bytes.clone()),
         };
         Ok(builder)
     }
