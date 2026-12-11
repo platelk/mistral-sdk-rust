@@ -408,7 +408,7 @@ impl Workflows {
         decode(&response.body)
     }
 
-    /// Archives workflows in bulk (`POST /v1/workflows/archive`).
+    /// Archives workflows in bulk (`PUT /v1/workflows/archive`).
     ///
     /// # Errors
     ///
@@ -422,12 +422,12 @@ impl Workflows {
         let body = build_body(req, &req.extra, &BULK_TYPED_KEYS)?;
         let response = self
             .client
-            .send(RawRequest::post_json(format!("{PATH}/archive"), body), opts)
+            .send(RawRequest::put_json(format!("{PATH}/archive"), body), opts)
             .await?;
         decode(&response.body)
     }
 
-    /// Unarchives workflows in bulk (`POST /v1/workflows/unarchive`).
+    /// Unarchives workflows in bulk (`PUT /v1/workflows/unarchive`).
     ///
     /// # Errors
     ///
@@ -441,7 +441,7 @@ impl Workflows {
         let response = self
             .client
             .send(
-                RawRequest::post_json(format!("{PATH}/unarchive"), body),
+                RawRequest::put_json(format!("{PATH}/unarchive"), body),
                 opts,
             )
             .await?;
@@ -472,8 +472,8 @@ impl Workflows {
         Ok(())
     }
 
-    /// Archives one workflow (`POST
-    /// /v1/workflows/{workflow_identifier}/archive`).
+    /// Archives one workflow (`PUT
+    /// /v1/workflows/{workflow_identifier}/archive`, no body).
     ///
     /// # Errors
     ///
@@ -486,16 +486,13 @@ impl Workflows {
         let id = encode_segment(workflow_identifier, "workflow_identifier")?;
         let response = self
             .client
-            .send(
-                RawRequest::post_json(format!("{PATH}/{id}/archive"), Value::Null),
-                opts,
-            )
+            .send(RawRequest::put(format!("{PATH}/{id}/archive")), opts)
             .await?;
         decode(&response.body)
     }
 
-    /// Unarchives one workflow (`POST
-    /// /v1/workflows/{workflow_identifier}/unarchive`).
+    /// Unarchives one workflow (`PUT
+    /// /v1/workflows/{workflow_identifier}/unarchive`, no body).
     ///
     /// # Errors
     ///
@@ -508,10 +505,7 @@ impl Workflows {
         let id = encode_segment(workflow_identifier, "workflow_identifier")?;
         let response = self
             .client
-            .send(
-                RawRequest::post_json(format!("{PATH}/{id}/unarchive"), Value::Null),
-                opts,
-            )
+            .send(RawRequest::put(format!("{PATH}/{id}/unarchive")), opts)
             .await?;
         decode(&response.body)
     }

@@ -227,6 +227,17 @@ impl RawRequest {
         )
     }
 
+    /// A `PUT` with a JSON body (unsafe: a mutation).
+    #[must_use]
+    pub fn put_json(path: impl Into<String>, body: Value) -> Self {
+        Self::with(
+            reqwest::Method::PUT,
+            path,
+            RawBody::Json(body),
+            Idempotency::Unsafe,
+        )
+    }
+
     /// A `PUT` with a raw bytes body and an explicit `content-type` (unsafe:
     /// a mutation).
     ///

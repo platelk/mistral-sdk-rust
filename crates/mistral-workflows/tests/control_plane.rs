@@ -401,7 +401,7 @@ async fn bulk_archive_unarchive_and_single_archive_round_trip() {
     assert_eq!(errored[0].message.as_deref(), Some("not found"));
     assert_eq!(errored[0].workflow, Nullable::Null);
     let reqs = stub.requests();
-    assert_eq!(reqs[0].method, "POST");
+    assert_eq!(reqs[0].method, "PUT");
     assert_eq!(reqs[0].path, "/v1/workflows/archive");
     assert_eq!(
         reqs[0].body.clone().unwrap()["workflow_ids"],
@@ -416,10 +416,12 @@ async fn bulk_archive_unarchive_and_single_archive_round_trip() {
         .await
         .unwrap();
     assert_eq!(unarchived.unarchived.len(), 1);
+    assert_eq!(stub.requests()[1].method, "PUT");
     assert_eq!(stub.requests()[1].path, "/v1/workflows/unarchive");
 
     let archived_one = wf.archive("w1", &RequestOptions::default()).await.unwrap();
     assert_eq!(archived_one.workflow.unwrap().id.as_deref(), Some("w1"));
+    assert_eq!(stub.requests()[2].method, "PUT");
     assert_eq!(stub.requests()[2].path, "/v1/workflows/w1/archive");
 
     let unarchived_one = wf
@@ -427,6 +429,7 @@ async fn bulk_archive_unarchive_and_single_archive_round_trip() {
         .await
         .unwrap();
     assert_eq!(unarchived_one.extra.get("extra"), Some(&json!(9)));
+    assert_eq!(stub.requests()[3].method, "PUT");
     assert_eq!(stub.requests()[3].path, "/v1/workflows/w1/unarchive");
 }
 
