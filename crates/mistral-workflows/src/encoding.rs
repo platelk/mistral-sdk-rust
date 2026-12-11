@@ -34,6 +34,8 @@
 //! # }
 //! ```
 
+pub mod storage;
+
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -415,10 +417,11 @@ pub fn compressor_from_config(
     }
 }
 
-/// The blob storage provider (`StorageProvider`). The provider clients
-/// themselves (azure/gcs/s3 packages) are out of scope; plug your own
-/// [`BlobStorage`] implementation.
+/// The blob storage provider (`StorageProvider`). The cloud adapters
+/// live in [`storage`] behind the `s3` / `gcs` / `azure` features;
+/// otherwise plug your own [`BlobStorage`] implementation.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum StorageProvider {
     /// Azure Blob Storage.
     Azure,
@@ -429,9 +432,11 @@ pub enum StorageProvider {
     S3,
 }
 
-/// The blob storage configuration (`BlobStorageConfig`); only the
-/// provider tag and the key prefix are modelled here — credentials and
-/// endpoints belong to the plugged [`BlobStorage`] implementation.
+/// The blob storage configuration (`BlobStorageConfig`). The provider
+/// tag, key prefix and the per-provider settings are modelled here, as
+/// in client-python; [`storage::get_blob_storage`] turns a config into a
+/// cloud [`BlobStorage`] implementation (features `s3` / `gcs` /
+/// `azure`), otherwise plug your own implementation.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlobStorageConfig {
     /// The storage provider.
@@ -440,6 +445,39 @@ pub struct BlobStorageConfig {
     /// An optional key prefix prepended to every blob key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefix: Option<String>,
+    /// Azure: the container name (required for Azure).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_name: Option<String>,
+    /// Azure: the connection string (mutually exclusive with
+    /// `azure_storage_account_url`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub azure_connection_string: Option<String>,
+    /// Azure: the storage account URL (mutually exclusive with
+    /// `azure_connection_string`); with it, a bearer token is used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub azure_storage_account_url: Option<String>,
+    /// GCS: the bucket id (required for GCS).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bucket_id: Option<String>,
+    /// GCS: a custom API root (emulator); defaults to
+    /// `https://storage.googleapis.com`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_root: Option<String>,
+    /// S3: the bucket name (required for S3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bucket_name: Option<String>,
+    /// S3: the region name (defaults to `us-east-1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region_name: Option<String>,
+    /// S3: a custom endpoint URL (e.g. `MinIO`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endpoint_url: Option<String>,
+    /// S3: the access key id (falls back to `AWS_ACCESS_KEY_ID`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aws_access_key_id: Option<String>,
+    /// S3: the secret access key (falls back to `AWS_SECRET_ACCESS_KEY`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aws_secret_access_key: Option<String>,
 }
 
 /// The offloading configuration (`PayloadOffloadingConfig`).
@@ -553,7 +591,7 @@ pub struct OffloadedPayloadData {
 
 /// Percent-encodes one path segment with `safe=""` (urllib `quote`):
 /// everything but `A-Za-z0-9_.-~` is encoded.
-fn quote_segment(segment: &str) -> String {
+pub(crate) fn quote_segment(segment: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(segment.len());
     for byte in segment.bytes() {
@@ -569,7 +607,7 @@ fn quote_segment(segment: &str) -> String {
 }
 
 /// Lowercase hex of a digest, as in `hashlib.sha256(data).hexdigest()`.
-fn hex_lower(bytes: &[u8]) -> String {
+pub(crate) fn hex_lower(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
         out.push(char::from(b"0123456789abcdef"[usize::from(byte >> 4)]));
