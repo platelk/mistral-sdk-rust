@@ -8,6 +8,18 @@
 //! [`BatchJob`]; [`Batch::delete`] decodes [`DeleteBatchJobResponse`].
 //! Decoding is lenient: every field is optional and unmodelled keys are kept
 //! in `extra` and re-serialised unchanged.
+//!
+//! The [`extra`] submodule adds the high-level helper ported from
+//! client-python `extra/batch/client.py` (JSONL builder/parser, job handle,
+//! lifecycle primitives and the end-to-end `run`).
+
+pub mod extra;
+
+pub use extra::{
+    BatchClient, BatchFailure, BatchInput, BatchInputFile, BatchItem, BatchJobHandle, BatchOutput,
+    BatchRequestError, BatchResponseError, BatchResult, BatchSource, RunInput, RunOptions,
+    WaitError, WaitOptions, is_running, is_terminal,
+};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
