@@ -59,6 +59,8 @@ bytes = "1"
 futures-core = "0.3"
 futures-util = "0.3"
 url = "2.5.8"
+# percent-encoding of the connectors-gateway path segments (quote(s, safe="")).
+percent-encoding = "2.3"
 # WebSocket transport for the realtime endpoints
 # (wss://…/v1/audio/transcriptions/realtime, wss://…/v1/audio/speech/realtime).
 # rustls-tls-webpki-roots turns on the `Connector::Rustls` machinery; the

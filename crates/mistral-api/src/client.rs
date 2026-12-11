@@ -304,6 +304,60 @@ impl Client {
         }
     }
 
+    /// Sends one request once and returns the response whatever its status,
+    /// for callers that classify error responses themselves — the
+    /// connectors-gateway helper reads `Proxy-Status` before mapping to
+    /// [`Error::Api`]. Unlike [`Client::send`] there is no status-based
+    /// retry and no error classification: any status (2xx included) comes
+    /// back as a [`RawResponse`], and only transport, timeout and body-cap
+    /// failures are [`Error`]s (classified by the request's idempotency
+    /// class, but never retried — matching client-python's gateway
+    /// transport, which sends through httpx without the SDK retry wrapper).
+    ///
+    /// # Errors
+    ///
+    /// Configuration and per-call option validation happen before any I/O;
+    /// then transport, timeout and body-cap failures.
+    pub async fn send_raw(
+        &self,
+        req: RawRequest,
+        opts: &RequestOptions,
+    ) -> Result<RawResponse, Error> {
+        let timeout = match opts.timeout {
+            Some(timeout) if timeout.is_zero() => {
+                return Err(Error::InvalidConfig { field: "timeout" });
+            }
+            Some(timeout) => timeout,
+            None => self.0.timeout,
+        };
+        let authorization = self.authorization_header().await?;
+        let prepared = self.prepare(&req, authorization)?;
+        #[cfg(feature = "otel")]
+        let mut span = self.0.tracing.as_ref().map(|tracing| {
+            tracing.start_span_with(req.method.as_str(), &req.path, &self.0.redaction)
+        });
+        let permit = self.admit(opts.admit).await;
+        let result = self.attempt_send_raw(&prepared, timeout).await;
+        // The permit is held until the body is read (inside the attempt).
+        drop(permit);
+        match result {
+            Ok(resp) => {
+                #[cfg(feature = "otel")]
+                if let Some(span) = span.as_mut() {
+                    span.set_status_code(resp.status);
+                }
+                Ok(resp)
+            }
+            Err(err) => {
+                #[cfg(feature = "otel")]
+                if let Some(span) = span.as_mut() {
+                    span.record_error(&err.to_string());
+                }
+                Err(err)
+            }
+        }
+    }
+
     /// Sends one request through the retry loop and returns the response as
     /// a stream. Retries stop at the first 2xx status line; after that the
     /// stream is never retried.
@@ -518,6 +572,46 @@ impl Client {
             .into_attempt()
     }
 
+    /// One `send_raw` attempt: the response is returned whatever its
+    /// status, with the body read under the client's cap.
+    async fn attempt_send_raw(
+        &self,
+        prepared: &Prepared,
+        timeout: Duration,
+    ) -> Result<RawResponse, Error> {
+        let builder = prepared.builder(&self.0, Some(timeout))?;
+        let mut resp = match builder.send().await {
+            Err(err) => {
+                return Err(final_error(
+                    classify_error(err, prepared.idempotency),
+                    (self.0.wall_clock)(),
+                ));
+            }
+            Ok(resp) => resp,
+        };
+        let status = resp.status().as_u16();
+        let headers = response_headers(&resp);
+        let read = {
+            let mut source = RespChunks(&mut resp);
+            read_capped(self.0.max_body_bytes, &mut source).await
+        };
+        match read {
+            Ok(BodyRead::Body(body)) => Ok(RawResponse {
+                status,
+                headers,
+                body,
+            }),
+            Ok(BodyRead::TooLarge) => Err(Error::BodyTooLarge {
+                limit: self.0.max_body_bytes,
+            }),
+            // A body read failure is a transport failure.
+            Err(err) => Err(final_error(
+                classify_error(err, prepared.idempotency),
+                (self.0.wall_clock)(),
+            )),
+        }
+    }
+
     async fn attempt_stream(
         &self,
         prepared: &Prepared,
@@ -628,6 +722,19 @@ impl Classified {
             Self::Retry(retryable) => Attempt::Retry(retryable),
             Self::Ambiguous(err) => Attempt::Ambiguous(err),
         }
+    }
+}
+
+/// Collapses a classified transport failure into its final [`Error`]: a
+/// retryable outcome becomes its error at attempt 1, because `send_raw`
+/// never retries.
+fn final_error(classified: Classified, now: jiff::Timestamp) -> Error {
+    match classified {
+        Classified::Retry(retryable) => retryable.into_error(1, None, now),
+        Classified::Final(err) | Classified::Ambiguous(err) => err,
+        Classified::Success(_) => Error::Stream {
+            reason: "2xx status without a body read".to_owned(),
+        },
     }
 }
 
