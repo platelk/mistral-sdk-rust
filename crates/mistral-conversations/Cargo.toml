@@ -10,12 +10,26 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Client-side run loop (W3-5, port of client-python extra/run): RunContext,
+# run/run_stream with local tool execution and deferred tool calls. Off by
+# default; the gates pipeline builds and tests it explicitly.
+run = ["dep:futures-util"]
+# MCP client integration (W3-5, port of client-python extra/mcp): a JSON-RPC
+# session over stdio / SSE / streamable-HTTP transports plus the OAuth helpers.
+# Off by default; implies `run`.
+mcp = ["run", "dep:reqwest", "dep:tokio"]
+
 [dependencies]
 futures-core = "0.3"
+futures-util = { version = "0.3", optional = true }
 mistral-api = { path = "../mistral-api" }
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.151"
+# MCP transports (feature `mcp`): stdio child process + HTTP, rustls only.
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"], optional = true }
+tokio = { version = "1.53.1", features = ["io-util", "process", "rt", "sync", "time"], optional = true }
 
 [dev-dependencies]
 futures-util = "0.3"

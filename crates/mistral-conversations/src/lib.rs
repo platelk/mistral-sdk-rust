@@ -39,6 +39,33 @@ pub mod entries;
 pub mod events;
 mod request;
 mod response;
+// W3-5 port of client-python extra/run + extra/mcp: the port surface is
+// large, so the pedantic lints that fire on it are relaxed at the module
+// (mistral-api does the same crate-wide for items_after_statements).
+#[cfg(feature = "run")]
+#[allow(
+    clippy::missing_errors_doc,
+    clippy::doc_markdown,
+    clippy::needless_lifetimes,
+    clippy::elidable_lifetime_names,
+    clippy::assigning_clones,
+    clippy::type_complexity,
+    clippy::unused_async,
+    clippy::collapsible_if,
+    clippy::redundant_clone,
+    clippy::format_push_string,
+    clippy::large_enum_variant,
+    clippy::field_reassign_with_default,
+    clippy::semicolon_if_nothing_returned,
+    clippy::never_loop,
+    clippy::missing_fields_in_debug,
+    clippy::default_trait_access,
+    clippy::map_unwrap_or,
+    clippy::duration_suboptimal_units,
+    clippy::items_after_statements,
+    reason = "W3-5 port of client-python extra/run + extra/mcp"
+)]
+pub mod run;
 mod stream;
 
 pub use agents_crud::{
