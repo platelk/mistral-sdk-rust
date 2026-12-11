@@ -1,0 +1,37 @@
+[package]
+name = "mistral-voice-agents"
+description = "Voice agent session & worker runtime (port of client-python extra/voice_agents): typed events and tools, pluggable audio/transport ports, LiveKit transport and cpal audio device behind features"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# LiveKit transport (VoiceTransport over a RoomDriver) + the custom-worker
+# entrypoint. Off by default; the gates pipeline builds and tests it
+# explicitly. The native WebRTC room binding (livekit crate / webrtc-sys)
+# needs clang 21+ and is deliberately NOT a dependency: headless CI and the
+# Blokhus VM cannot build it, so consumers plug their own RoomDriver.
+livekit = []
+# DefaultAudioInterface backed by cpal (system audio devices). Off by
+# default: needs ALSA/CoreAudio system libs, so the gates pipeline does not
+# build it; verified with `cargo check -p mistral-voice-agents --features
+# audio-device` on a host with the system headers.
+audio-device = ["dep:cpal"]
+
+[dependencies]
+futures-core = "0.3"
+mistral-api = { path = "../mistral-api" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.151"
+thiserror = "2.0.20"
+tokio = { version = "1.53.1", features = ["rt", "sync", "time"] }
+cpal = { version = "0.18.2", optional = true }
+
+[dev-dependencies]
+mistral-test-support = { path = "../mistral-test-support" }
+tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util"] }

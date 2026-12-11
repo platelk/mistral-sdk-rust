@@ -39,6 +39,10 @@ steps:
       - cargo clippy -p mistral-workflows --all-targets --features s3,gcs,azure -- -D warnings
       # The optional run-loop + MCP client features (W3-5) are off by default.
       - cargo clippy -p mistral-conversations --all-targets --features run,mcp -- -D warnings
+      # The optional LiveKit transport feature (W3-6) is off by default; it has
+      # no native deps, so the gates build it. (audio-device needs ALSA and is
+      # verified on hosts with the system headers, not here.)
+      - cargo clippy -p mistral-voice-agents --all-targets --features livekit -- -D warnings
       # Free clippy's artifacts before the test build to stay under 6 Gi.
       - cargo clean
       - cargo test --workspace
@@ -46,4 +50,5 @@ steps:
       - cargo test -p mistral-api --features schemars
       - cargo test -p mistral-workflows --features s3,gcs,azure
       - cargo test -p mistral-conversations --features run,mcp
+      - cargo test -p mistral-voice-agents --features livekit
       - du -sh target
