@@ -29,6 +29,7 @@ pub use temporalio_common;
 pub use temporalio_sdk;
 pub use temporalio_workflow;
 
+pub mod connector_auth;
 pub mod control_plane;
 pub mod deployments;
 pub mod encoding;
