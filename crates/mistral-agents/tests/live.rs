@@ -10,6 +10,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
+    clippy::collapsible_if,
+    clippy::default_trait_access,
     missing_docs,
     reason = "live test tier: expect() is the failure path"
 )]
@@ -41,4 +43,16 @@ async fn live_sessions_list() {
         .list(&ListSessions::default())
         .await
         .expect("sessions().list must succeed");
+}
+
+#[tokio::test]
+#[ignore = "live: needs MISTRAL_API_KEY"]
+async fn live_controller_info() {
+    let client = Client::from_env().expect("MISTRAL_API_KEY must be set for the live tier");
+    let agents = Agents::new(client);
+    agents
+        .controller()
+        .info()
+        .await
+        .expect("controller().info must succeed");
 }
