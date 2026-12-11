@@ -37,10 +37,13 @@ steps:
       - cargo clippy -p mistral-api --all-targets --features schemars -- -D warnings
       # The optional cloud blob-storage features (W3-4) are off by default.
       - cargo clippy -p mistral-workflows --all-targets --features s3,gcs,azure -- -D warnings
+      # The optional run-loop + MCP client features (W3-5) are off by default.
+      - cargo clippy -p mistral-conversations --all-targets --features run,mcp -- -D warnings
       # Free clippy's artifacts before the test build to stay under 6 Gi.
       - cargo clean
       - cargo test --workspace
       - cargo test -p mistral-api --features otel
       - cargo test -p mistral-api --features schemars
       - cargo test -p mistral-workflows --features s3,gcs,azure
+      - cargo test -p mistral-conversations --features run,mcp
       - du -sh target
