@@ -495,8 +495,12 @@ async fn send_rejects_paths_outside_the_gateway_before_any_request() {
             .unwrap_err();
         match err {
             GatewayError::Sdk(Error::InvalidConfig { field }) => assert_eq!(field, "url"),
-            GatewayError::Sdk(other) => panic!("expected Sdk(InvalidConfig) for {path}, got {other:?}"),
-            GatewayError::Gateway(other) => panic!("expected Sdk(InvalidConfig) for {path}, got {other:?}"),
+            GatewayError::Sdk(other) => {
+                panic!("expected Sdk(InvalidConfig) for {path}, got {other:?}")
+            }
+            GatewayError::Gateway(other) => {
+                panic!("expected Sdk(InvalidConfig) for {path}, got {other:?}")
+            }
         }
     }
     // Also via the convenience builder.
