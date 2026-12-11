@@ -1474,6 +1474,7 @@ dependencies = [
  "mistral-api",
  "mistral-test-support",
  "regex",
+ "reqwest",
  "rmp-serde",
  "serde",
  "serde_bytes",
