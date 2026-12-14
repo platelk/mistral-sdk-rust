@@ -274,3 +274,27 @@ impl AudioSessions<'_> {
         decode(&response.body)
     }
 }
+
+impl AudioSessions<'_> {
+    /// Closes one audio session (`POST
+    /// /v1/audio/sessions/{session_id}/close`, `204` with an empty body;
+    /// the non-deprecated replacement of the `DELETE` close). Closing a
+    /// closed session succeeds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `session_id` is empty/`.`/`..`, before
+    /// any request; otherwise any [`Error`] of
+    /// [`Client::send`](crate::Client::send).
+    pub async fn close_session(
+        &self,
+        session_id: &str,
+        opts: &RequestOptions,
+    ) -> Result<(), Error> {
+        let id = encode_segment(session_id, "session_id")?;
+        let mut request = RawRequest::post_json(format!("{PATH}/{id}/close"), Value::Null);
+        request.body = crate::RawBody::Empty;
+        self.client.send(request, opts).await?;
+        Ok(())
+    }
+}

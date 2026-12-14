@@ -394,3 +394,114 @@ impl Scorers<'_> {
         decode(&response.body)
     }
 }
+
+/// The endpoint path of the scorer-templates collection.
+const TEMPLATES_PATH: &str = "/v1/observability/scorer-templates";
+
+/// One variable of a scorer template (`ScorerTemplateVariable`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ScorerTemplateVariable {
+    /// The variable name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The variable description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Every other field of the variable.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// One scorer template (`ScorerTemplate`); the `config` is passthrough
+/// JSON.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ScorerTemplate {
+    /// The template slug.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slug: Option<String>,
+    /// The template name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The template description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// The template judge config.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub config: Option<Value>,
+    /// The template variables.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variables: Option<Vec<ScorerTemplateVariable>>,
+    /// The selector hint.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub selector_hint: Nullable<String>,
+    /// Every other field of the template.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The response of `GET /v1/observability/scorer-templates`
+/// (`ListScorerTemplatesResponse`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ListScorerTemplatesResponse {
+    /// The templates of the page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<Vec<ScorerTemplate>>,
+    /// Every other field of the response.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Scorers<'_> {
+    /// Lists the scorer templates (`GET
+    /// /v1/observability/scorer-templates`).
+    ///
+    /// # Errors
+    ///
+    /// As in [`Scorers::list`].
+    pub async fn list_templates(
+        &self,
+        opts: &RequestOptions,
+    ) -> Result<ListScorerTemplatesResponse, Error> {
+        let response = self
+            .client
+            .send(RawRequest::get(TEMPLATES_PATH), opts)
+            .await?;
+        decode(&response.body)
+    }
+
+    /// Gets one scorer template (`GET
+    /// /v1/observability/scorer-templates/{slug}`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `slug` is empty/`.`/`..`, before any
+    /// request; otherwise as in [`Scorers::list`].
+    pub async fn get_template(
+        &self,
+        slug: &str,
+        opts: &RequestOptions,
+    ) -> Result<ScorerTemplate, Error> {
+        let path = format!("{TEMPLATES_PATH}/{}", encode_segment(slug)?);
+        let response = self.client.send(RawRequest::get(path), opts).await?;
+        decode(&response.body)
+    }
+
+    /// Gets one version of a scorer (`GET
+    /// /v1/observability/scorers/{scorer_slug}/versions/{version}`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `scorer_slug` is empty/`.`/`..`,
+    /// before any request; otherwise as in [`Scorers::list`].
+    pub async fn get_version(
+        &self,
+        scorer_slug: &str,
+        version: i64,
+        opts: &RequestOptions,
+    ) -> Result<ScorerVersion, Error> {
+        let slug = encode_segment(scorer_slug)?;
+        let path = format!("{PATH}/{slug}/versions/{version}");
+        let response = self.client.send(RawRequest::get(path), opts).await?;
+        decode(&response.body)
+    }
+}
