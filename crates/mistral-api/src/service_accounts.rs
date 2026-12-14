@@ -519,3 +519,44 @@ impl ServiceAccounts<'_> {
         decode(&response.body)
     }
 }
+
+impl ServiceAccounts<'_> {
+    /// Suspends one service account (`POST
+    /// /v1/service-accounts/{service_account_id}/suspend`, no body).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `service_account_id` is
+    /// empty/`.`/`..`, before any request; otherwise as in
+    /// [`ServiceAccounts::list`], with a 2xx body that is not a JSON
+    /// object of the service-account shape mapped to [`Error::Decode`].
+    pub async fn suspend(
+        &self,
+        service_account_id: &str,
+        opts: &RequestOptions,
+    ) -> Result<ServiceAccount, Error> {
+        let id = encode_segment(service_account_id, "service_account_id")?;
+        let mut request = RawRequest::post_json(format!("{PATH}/{id}/suspend"), Value::Null);
+        request.body = crate::RawBody::Empty;
+        let response = self.client.send(request, opts).await?;
+        decode(&response.body)
+    }
+
+    /// Resumes one service account (`POST
+    /// /v1/service-accounts/{service_account_id}/resume`, no body).
+    ///
+    /// # Errors
+    ///
+    /// As in [`ServiceAccounts::suspend`].
+    pub async fn resume(
+        &self,
+        service_account_id: &str,
+        opts: &RequestOptions,
+    ) -> Result<ServiceAccount, Error> {
+        let id = encode_segment(service_account_id, "service_account_id")?;
+        let mut request = RawRequest::post_json(format!("{PATH}/{id}/resume"), Value::Null);
+        request.body = crate::RawBody::Empty;
+        let response = self.client.send(request, opts).await?;
+        decode(&response.body)
+    }
+}

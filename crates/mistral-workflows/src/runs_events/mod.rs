@@ -385,3 +385,114 @@ impl Stream for WorkflowEventStream {
         }
     }
 }
+
+pub use types::{RunHistoryStreamFrame, StreamRunHistory};
+
+impl Workflows {
+    /// Streams the history of one run as SSE (`GET
+    /// /v1/workflows/runs/{run_id}/history/stream`, `Accept:
+    /// text/event-stream`) and returns the [`RunHistoryStream`] of
+    /// [`RunHistoryStreamFrame`]s. This resolves when the status line
+    /// arrives. The stream ends at the `data: [DONE]` sentinel or when the
+    /// response ends.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `run_id` is empty/`.`/`..`, before
+    /// any request; otherwise any [`Error`] of
+    /// [`mistral_api::Client::stream`] before the status line.
+    pub async fn stream_run_history(
+        &self,
+        run_id: &str,
+        query: &StreamRunHistory,
+        opts: &StreamOptions,
+    ) -> Result<RunHistoryStream, Error> {
+        let id = encode_segment(run_id, "run_id")?;
+        let mut request = RawRequest::get(format!("{PATH}/runs/{id}/history/stream"));
+        if let Some(decode_payloads) = query.decode_payloads {
+            request = request.query("decode_payloads", decode_payloads.to_string());
+        }
+        if let Nullable::Value(last) = &query.last_event_id_query_parameter {
+            request = request.query("last_event_id", last);
+        }
+        if let Nullable::Value(last) = &query.last_event_id {
+            request = request.header("Last-Event-ID", last);
+        }
+        let request = request.header("accept", "text/event-stream");
+        let raw = self.client().stream(request, opts).await?;
+        Ok(RunHistoryStream::new(raw))
+    }
+}
+
+/// The SSE stream of run history returned by
+/// [`Workflows::stream_run_history`]: one [`RunHistoryStreamFrame`] per
+/// `data:` frame, ended by the `data: [DONE]` sentinel or the end of the
+/// response. Transport errors pass through unchanged as `Err` items (one
+/// item, then the stream ends); SSE framing and event-decoding errors are
+/// [`Error::Stream`] items and decoding continues with the next frame.
+#[derive(Debug)]
+pub struct RunHistoryStream {
+    raw: RawStream,
+    decoder: RawSseDecoder,
+    pending: VecDeque<Result<RunHistoryStreamFrame, Error>>,
+    done: bool,
+}
+
+impl RunHistoryStream {
+    fn new(raw: RawStream) -> Self {
+        Self {
+            raw,
+            decoder: RawSseDecoder::new(),
+            pending: VecDeque::new(),
+            done: false,
+        }
+    }
+
+    /// Decodes one raw `data:` payload into a pending item; the `[DONE]`
+    /// sentinel ends the stream.
+    fn push_payload(&mut self, payload: Result<Vec<u8>, Error>) {
+        match payload {
+            Ok(bytes) if bytes == DONE => self.done = true,
+            Ok(bytes) => match serde_json::from_slice::<RunHistoryStreamFrame>(&bytes) {
+                Ok(frame) => self.pending.push_back(Ok(frame)),
+                Err(source) => self.pending.push_back(Err(Error::Stream {
+                    reason: format!("sse data does not decode: {source}"),
+                })),
+            },
+            Err(err) => self.pending.push_back(Err(err)),
+        }
+    }
+}
+
+impl Stream for RunHistoryStream {
+    type Item = Result<RunHistoryStreamFrame, Error>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        loop {
+            if let Some(item) = self.pending.pop_front() {
+                return Poll::Ready(Some(item));
+            }
+            if self.done {
+                return Poll::Ready(None);
+            }
+            match Pin::new(&mut self.raw).poll_next(cx) {
+                Poll::Ready(Some(Ok(chunk))) => {
+                    for payload in self.decoder.push(&chunk) {
+                        self.push_payload(payload);
+                    }
+                }
+                Poll::Ready(Some(Err(err))) => {
+                    self.done = true;
+                    return Poll::Ready(Some(Err(err)));
+                }
+                Poll::Ready(None) => {
+                    for payload in self.decoder.finish() {
+                        self.push_payload(payload);
+                    }
+                    self.done = true;
+                }
+                Poll::Pending => return Poll::Pending,
+            }
+        }
+    }
+}

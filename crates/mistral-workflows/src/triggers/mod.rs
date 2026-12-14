@@ -172,3 +172,44 @@ impl Workflows {
         decode(&response.body)
     }
 }
+
+impl Workflows {
+    /// Activates one trigger (`POST /v1/triggers/{trigger_id}/activate`,
+    /// no body).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `trigger_id` is empty/`.`/`..`, before
+    /// any request; otherwise any [`Error`] of
+    /// [`mistral_api::Client::send`], with a 2xx body that is not a JSON
+    /// object of the trigger shape mapped to [`Error::Decode`].
+    pub async fn activate_trigger(
+        &self,
+        trigger_id: &str,
+        opts: &RequestOptions,
+    ) -> Result<Trigger, Error> {
+        let id = encode_segment(trigger_id, "trigger_id")?;
+        let mut request = RawRequest::post_json(format!("{PATH}/{id}/activate"), Value::Null);
+        request.body = mistral_api::RawBody::Empty;
+        let response = self.client().send(request, opts).await?;
+        decode(&response.body)
+    }
+
+    /// Deactivates one trigger (`POST
+    /// /v1/triggers/{trigger_id}/deactivate`, no body).
+    ///
+    /// # Errors
+    ///
+    /// As in [`Workflows::activate_trigger`].
+    pub async fn deactivate_trigger(
+        &self,
+        trigger_id: &str,
+        opts: &RequestOptions,
+    ) -> Result<Trigger, Error> {
+        let id = encode_segment(trigger_id, "trigger_id")?;
+        let mut request = RawRequest::post_json(format!("{PATH}/{id}/deactivate"), Value::Null);
+        request.body = mistral_api::RawBody::Empty;
+        let response = self.client().send(request, opts).await?;
+        decode(&response.body)
+    }
+}

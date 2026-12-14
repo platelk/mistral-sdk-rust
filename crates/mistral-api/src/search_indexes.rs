@@ -1117,3 +1117,94 @@ impl SearchIndexes<'_> {
         serde_json::from_slice(&response.body).map_err(|source| Error::Decode { source })
     }
 }
+
+/// The response of `PATCH
+/// /v1/context/search-indexes/{index_name}/documents/{document_id}`
+/// (`UpdateDocumentResponse`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UpdateDocumentResponse {
+    /// The updated document id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub document_id: Option<String>,
+    /// How many chunks the document now has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chunk_count: Option<i64>,
+    /// Every other field of the response.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The response of `POST
+/// /v1/context/search-indexes/{index_name}/documents/delete`
+/// (`DeleteDocumentsByFilterResponse`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DeleteDocumentsByFilterResponse {
+    /// How many documents matched the filter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matched: Option<i64>,
+    /// The ids of the deleted documents.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deleted_document_ids: Option<Vec<String>>,
+    /// Whether more documents match beyond this page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_more: Option<bool>,
+    /// Every other field of the response.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl SearchIndexes<'_> {
+    /// Updates one document of one index (`PATCH
+    /// /v1/context/search-indexes/{index_name}/documents/{document_id}`);
+    /// the body is passthrough JSON.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `index_name` or `document_id` is
+    /// empty/`.`/`..`, before any request; otherwise as in
+    /// [`SearchIndexes::ingest_documents`], with a 2xx body that is not a
+    /// JSON object of the update shape mapped to [`Error::Decode`].
+    pub async fn update_document(
+        &self,
+        index_name: &str,
+        document_id: &str,
+        body: Value,
+        opts: &RequestOptions,
+    ) -> Result<UpdateDocumentResponse, Error> {
+        let name = encode_segment(index_name, "index_name")?;
+        let doc = encode_segment(document_id, "document_id")?;
+        let response = self
+            .client
+            .send(
+                RawRequest::patch_json(format!("{PATH}/{name}/documents/{doc}"), body),
+                opts,
+            )
+            .await?;
+        decode(&response.body)
+    }
+
+    /// Deletes the documents of one index matching a filter (`POST
+    /// /v1/context/search-indexes/{index_name}/documents/delete`); the
+    /// filter is passthrough JSON sent as `{"filter": ...}`.
+    ///
+    /// # Errors
+    ///
+    /// As in [`SearchIndexes::update_document`].
+    pub async fn delete_documents_by_filter(
+        &self,
+        index_name: &str,
+        filter: Value,
+        opts: &RequestOptions,
+    ) -> Result<DeleteDocumentsByFilterResponse, Error> {
+        let name = encode_segment(index_name, "index_name")?;
+        let body = serde_json::json!({ "filter": filter });
+        let response = self
+            .client
+            .send(
+                RawRequest::post_json(format!("{PATH}/{name}/documents/delete"), body),
+                opts,
+            )
+            .await?;
+        decode(&response.body)
+    }
+}

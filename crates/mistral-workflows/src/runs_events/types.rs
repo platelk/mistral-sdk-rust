@@ -489,3 +489,41 @@ pub struct GetWorkflowMetrics {
     /// Filter workflows started before this time (ISO 8601).
     pub end_time: Nullable<String>,
 }
+
+/// The query of `GET /v1/workflows/runs/{run_id}/history/stream`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StreamRunHistory {
+    /// Decode the event payloads server-side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decode_payloads: Option<bool>,
+    /// Resume after this event id, sent as the `last_event_id` query
+    /// parameter.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub last_event_id_query_parameter: Nullable<String>,
+    /// Resume after this event id, sent as the `Last-Event-ID` header;
+    /// takes precedence over the query parameter.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub last_event_id: Nullable<String>,
+}
+
+/// One SSE frame of the run-history stream
+/// (`StreamRunHistoryResponseBody`); `event` and `data` are passthrough
+/// JSON.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RunHistoryStreamFrame {
+    /// The event payload.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event: Option<Value>,
+    /// The SSE event id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The SSE retry hint (ms).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry: Option<i64>,
+    /// The SSE data payload.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
+    /// Every other field of the frame.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
