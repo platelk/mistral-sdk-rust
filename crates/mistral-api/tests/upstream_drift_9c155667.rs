@@ -103,7 +103,10 @@ async fn scorer_templates_and_version_decode_and_send_the_right_wire() {
     let list = scorers.list_templates(&opts).await.unwrap();
     let tpl = &list.data.as_ref().unwrap()[0];
     assert_eq!(tpl.slug.as_deref(), Some("s1"));
-    assert_eq!(tpl.variables.as_ref().unwrap()[0].name.as_deref(), Some("v"));
+    assert_eq!(
+        tpl.variables.as_ref().unwrap()[0].name.as_deref(),
+        Some("v")
+    );
     assert_eq!(tpl.extra.get("x"), Some(&json!(1)));
 
     let tpl = scorers.get_template("s1", &opts).await.unwrap();
@@ -125,8 +128,14 @@ async fn scorer_templates_and_version_decode_and_send_the_right_wire() {
 #[tokio::test]
 async fn service_account_suspend_resume_send_empty_body_posts() {
     let stub = StubServer::start(vec![
-        Reply::json(200, json!({"id": "sa1", "name": "bot", "suspended_at": "2026-01-01T00:00:00Z"})),
-        Reply::json(200, json!({"id": "sa1", "name": "bot", "suspended_at": null})),
+        Reply::json(
+            200,
+            json!({"id": "sa1", "name": "bot", "suspended_at": "2026-01-01T00:00:00Z"}),
+        ),
+        Reply::json(
+            200,
+            json!({"id": "sa1", "name": "bot", "suspended_at": null}),
+        ),
     ])
     .await;
     let client = client(&stub.base_url());
@@ -169,7 +178,10 @@ async fn audio_session_close_session_posts_close_with_204() {
 async fn search_index_document_update_and_delete_by_filter() {
     let stub = StubServer::start(vec![
         Reply::json(200, json!({"document_id": "d1", "chunk_count": 3, "z": 0})),
-        Reply::json(200, json!({"matched": 2, "deleted_document_ids": ["d1", "d2"], "has_more": false})),
+        Reply::json(
+            200,
+            json!({"matched": 2, "deleted_document_ids": ["d1", "d2"], "has_more": false}),
+        ),
     ])
     .await;
     let client = client(&stub.base_url());
@@ -200,6 +212,9 @@ async fn search_index_document_update_and_delete_by_filter() {
     assert_eq!(reqs[0].path, "/v1/context/search-indexes/idx/documents/d1");
     assert_eq!(reqs[0].body, Some(json!({"content": "new"})));
     assert_eq!(reqs[1].method, "POST");
-    assert_eq!(reqs[1].path, "/v1/context/search-indexes/idx/documents/delete");
+    assert_eq!(
+        reqs[1].path,
+        "/v1/context/search-indexes/idx/documents/delete"
+    );
     assert_eq!(reqs[1].body, Some(json!({"filter": {"field": "a"}})));
 }

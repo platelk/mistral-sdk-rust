@@ -63,7 +63,8 @@ async fn trigger_activate_deactivate_send_empty_body_posts() {
 #[tokio::test]
 async fn stream_run_history_decodes_sse_frames_until_done() {
     let frames = vec![
-        b"data: {\"event\":{\"type\":\"x\"},\"id\":\"7\",\"retry\":1000,\"data\":{\"a\":1}}\n\n".to_vec(),
+        b"data: {\"event\":{\"type\":\"x\"},\"id\":\"7\",\"retry\":1000,\"data\":{\"a\":1}}\n\n"
+            .to_vec(),
         b"data: [DONE]\n\n".to_vec(),
     ];
     let stub = StubServer::start(vec![
@@ -89,9 +90,11 @@ async fn stream_run_history_decodes_sse_frames_until_done() {
 
     let reqs = stub.requests();
     assert_eq!(reqs[0].method, "GET");
-    assert!(reqs[0]
-        .path
-        .starts_with("/v1/workflows/runs/run1/history/stream?"));
+    assert!(
+        reqs[0]
+            .path
+            .starts_with("/v1/workflows/runs/run1/history/stream?")
+    );
     assert!(reqs[0].path.contains("decode_payloads=true"));
     assert!(reqs[0].path.contains("last_event_id=5"));
     assert_eq!(reqs[0].header("last-event-id"), Some("6"));
