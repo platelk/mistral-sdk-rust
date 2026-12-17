@@ -96,8 +96,88 @@ async fn parse_sends_strict_json_schema_and_parses_the_choice() {
     let properties = schema.get("properties").unwrap();
     assert!(properties.get("setup").is_some());
     assert!(properties.get("punchline").is_some());
+    // W8: the schema is made strict recursively (`additionalProperties:
+    // false` on every object schema), like client-python's
+    // `rec_strict_json_schema`.
+    assert_eq!(schema.get("additionalProperties"), Some(&json!(false)));
     // `stream` is never sent by parse.
     assert!(body.get("stream").is_none());
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+struct Explanation {
+    explanation: String,
+    output: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+struct MathDemonstration {
+    steps: Vec<Explanation>,
+    final_answer: String,
+}
+
+#[tokio::test]
+async fn parse_makes_nested_defs_strict_too() {
+    let stub = StubServer::start(vec![Reply::json(
+        200,
+        envelope(json!(
+            json!({
+                "final_answer": "x = -4",
+                "steps": [{"explanation": "Start", "output": "8x + 7 = -23"}],
+            })
+            .to_string()
+        )),
+    )])
+    .await;
+    let parsed: ParsedChatResponse<MathDemonstration> = client(&stub.base_url())
+        .chat()
+        .parse(&request(), &RequestOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        parsed.choices[0]
+            .message
+            .as_ref()
+            .unwrap()
+            .parsed
+            .as_ref()
+            .unwrap()
+            .steps
+            .len(),
+        1
+    );
+
+    let body = stub.requests()[0].body.clone().unwrap();
+    let schema = body.pointer("/response_format/json_schema/schema").unwrap();
+    assert_eq!(schema.get("additionalProperties"), Some(&json!(false)));
+    assert_eq!(
+        schema.pointer("/$defs/Explanation/additionalProperties"),
+        Some(&json!(false))
+    );
+    // Non-object schemas (the string properties) are untouched.
+    assert_eq!(
+        schema.pointer("/properties/final_answer"),
+        Some(&json!({"type": "string"}))
+    );
+}
+
+#[tokio::test]
+async fn parse_rejects_non_object_json_content_with_the_python_message() {
+    let stub = StubServer::start(vec![Reply::json(200, envelope(json!("[1, 2]")))]).await;
+    let err = client(&stub.base_url())
+        .chat()
+        .parse::<Joke>(&request(), &RequestOptions::default())
+        .await
+        .unwrap_err();
+    let Error::Decode { source } = err else {
+        panic!("expected Decode, got {err:?}");
+    };
+    let message = source.to_string();
+    assert!(
+        message.contains("Expected a JSON object to parse into")
+            && message.contains("got a JSON array"),
+        "{message}"
+    );
 }
 
 #[tokio::test]
