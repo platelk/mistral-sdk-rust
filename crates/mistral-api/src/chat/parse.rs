@@ -11,8 +11,8 @@ use serde_json::{Map, Value};
 use crate::{Error, RequestOptions, StreamOptions, Usage};
 
 use super::{
-    AssistantMessage, Chat, ChatRequest, ChatResponse, ChatStream, Choice, FinishReason,
-    ResponseFormat, ToolCall, content_text,
+    AssistantMessage, Chat, ChatRequest, ChatResponse, ChatStream, Choice, FinishReason, ToolCall,
+    content_text, parse_json_object, response_format_json_schema,
 };
 
 impl Chat<'_> {
@@ -53,11 +53,14 @@ impl Chat<'_> {
     }
 }
 
-/// Clones `req` with `response_format` set to the strict JSON schema of `T`.
+/// Clones `req` with `response_format` set to the strict JSON schema of `T`:
+/// `schemars::schema_for!(T)` made strict by
+/// [`strict_json_schema`](super::strict_json_schema), like client-python's
+/// `response_format_from_pydantic_model`.
 fn with_schema<T: schemars::JsonSchema>(req: &ChatRequest) -> ChatRequest {
     let mut req = req.clone();
     let schema = serde_json::to_value(schemars::schema_for!(T)).unwrap_or(Value::Null);
-    req.response_format = Some(ResponseFormat::json_schema(
+    req.response_format = Some(response_format_json_schema(
         T::schema_name().into_owned(),
         schema,
     ));
@@ -99,7 +102,10 @@ fn parse_choice<T: serde::de::DeserializeOwned>(choice: Choice) -> Result<Parsed
 
 /// Parses one message's text content into `T`, per the [`content_text`]
 /// rule: a string is parsed as-is, an array is the concatenation of its
-/// text parts; no gathered text means `parsed: None`.
+/// text parts; no gathered text means `parsed: None`. The gathered text
+/// is decoded with [`parse_json_object`], like client-python's
+/// `pydantic_model_from_json` (a non-object JSON value is a decode error
+/// naming `T` and the JSON type received).
 fn parse_message<T: serde::de::DeserializeOwned>(
     message: AssistantMessage,
 ) -> Result<ParsedAssistantMessage<T>, Error> {
@@ -107,7 +113,11 @@ fn parse_message<T: serde::de::DeserializeOwned>(
         .content
         .as_ref()
         .and_then(content_text)
-        .map(|text| serde_json::from_str(&text).map_err(|source| Error::Decode { source }))
+        .map(|text| {
+            let value: Value =
+                serde_json::from_str(&text).map_err(|source| Error::Decode { source })?;
+            parse_json_object(std::any::type_name::<T>(), value)
+        })
         .transpose()?;
     Ok(ParsedAssistantMessage {
         role: message.role,

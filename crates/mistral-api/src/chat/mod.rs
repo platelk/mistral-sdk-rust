@@ -13,6 +13,7 @@
 mod accumulate;
 mod request;
 mod response;
+mod schema;
 mod stream;
 
 #[cfg(feature = "schemars")]
@@ -28,6 +29,9 @@ pub use request::{
 };
 pub use response::{
     Arguments, AssistantMessage, ChatResponse, Choice, FinishReason, FunctionCall, ToolCall,
+};
+pub use schema::{
+    json_type_name, parse_json_object, response_format_json_schema, strict_json_schema,
 };
 pub use stream::{
     ChatStream, ChoiceLogprobs, ChunkChoice, CompletionChunk, DeltaContent, DeltaContentPart,
