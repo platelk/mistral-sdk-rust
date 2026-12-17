@@ -19,8 +19,11 @@ pub use formatting::{
     tool_calls_to_parts,
 };
 pub use redaction::{
-    CallbackRedactionPolicy, DEFAULT_REDACTED_VALUE, RedactionPolicy, RegexRedactionPolicy,
-    default_redaction_policy,
+    AttributeRedactionPolicy, CREDIT_CARD_PATTERN, CallbackRedactionPolicy,
+    DEFAULT_PII_SECRET_PATTERNS, DEFAULT_REDACTED_VALUE, EMAIL_PATTERN, IPV4_PATTERN,
+    REDACTION_METADATA_SUFFIXES, RedactionPattern, RedactionPolicy, RegexRedactionPolicy,
+    default_pii_secret_patterns, default_redaction_policy, is_redaction_metadata, redact_text,
+    redact_text_counting, redact_value, redact_value_counting, redaction_metadata,
 };
 pub use telemetry::{
     DEFAULT_TELEMETRY_SERVER, MISTRAL_OTLP_TRACES_ENDPOINT_ENV, MISTRAL_SDK_TELEMETRY_ENV,
