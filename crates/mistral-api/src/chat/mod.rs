@@ -6,8 +6,11 @@
 //! parses the first choice's text as `T`, [`Chat::create_value`] returns the raw
 //! envelope, and [`Chat::stream`] returns the SSE stream of
 //! [`CompletionChunk`]s. [`content_text`] gathers the text of a
-//! `message.content` value.
+//! `message.content` value. [`StreamAccumulator`] (or
+//! [`ChatStream::collect_response`]) folds the chunks of a stream back into
+//! one [`ChatResponse`].
 
+mod accumulate;
 mod request;
 mod response;
 mod stream;
@@ -18,6 +21,7 @@ mod parse;
 #[cfg(feature = "schemars")]
 pub use parse::{ParsedAssistantMessage, ParsedChatResponse, ParsedChoice};
 
+pub use accumulate::StreamAccumulator;
 pub use request::{
     ChatRequest, ContentPart, FunctionDef, GuardrailConfig, ImageUrl, Message, MessageContent,
     Prediction, PromptMode, ReasoningEffort, ResponseFormat, ServiceTier, Tool, ToolChoice,

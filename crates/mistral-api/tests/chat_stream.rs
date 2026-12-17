@@ -250,6 +250,81 @@ async fn extra_key_colliding_with_a_new_typed_field_is_rejected() {
 }
 
 #[tokio::test]
+async fn collect_response_assembles_chunks_into_a_chat_response() {
+    let body: Vec<Vec<u8>> = vec![
+        frame(
+            r#"{"id":"cmpl-9","object":"chat.completion.chunk","created":7,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"Hel"}}]}"#,
+        ),
+        frame(
+            r#"{"id":"cmpl-9","object":"chat.completion.chunk","created":7,"model":"m","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"get_","arguments":"{\"city\":"}}]}}]}"#,
+        ),
+        frame(
+            r#"{"id":"cmpl-9","object":"chat.completion.chunk","created":7,"model":"m","choices":[{"index":0,"delta":{"content":"lo","tool_calls":[{"index":0,"function":{"name":"weather","arguments":"\"Paris\"}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}"#,
+        ),
+        frame("[DONE]"),
+    ];
+    let stub = StubServer::start(vec![
+        Reply::chunks(200, body).with_header("content-type", "text/event-stream"),
+    ])
+    .await;
+
+    let req = ChatRequest::new("m", vec![Message::user("hi")]);
+    let response = client(&stub.base_url())
+        .chat()
+        .stream(&req, &StreamOptions::default())
+        .await
+        .unwrap()
+        .collect_response()
+        .await
+        .unwrap();
+
+    assert_eq!(response.id.as_deref(), Some("cmpl-9"));
+    assert_eq!(response.object.as_deref(), Some("chat.completion"));
+    assert_eq!(response.model.as_deref(), Some("m"));
+    assert_eq!(response.created, Some(7));
+    assert_eq!(response.usage.as_ref().unwrap().total_tokens, Some(5));
+    assert_eq!(response.choices.len(), 1);
+    let choice = &response.choices[0];
+    assert_eq!(choice.index, Some(0));
+    assert_eq!(
+        choice.finish_reason,
+        Some(mistral_api::chat::FinishReason::ToolCalls)
+    );
+    let message = choice.message.as_ref().unwrap();
+    assert_eq!(message.role.as_deref(), Some("assistant"));
+    assert_eq!(message.text().as_deref(), Some("Hello"));
+    let tool_calls = message.tool_calls.as_ref().unwrap();
+    assert_eq!(tool_calls.len(), 1);
+    assert_eq!(tool_calls[0].id.as_deref(), Some("call_1"));
+    assert_eq!(tool_calls[0].function.name.as_deref(), Some("get_weather"));
+    assert_eq!(
+        tool_calls[0].function.arguments.as_ref().unwrap(),
+        &mistral_api::chat::Arguments::String("{\"city\":\"Paris\"}".to_owned())
+    );
+    assert_eq!(tool_calls[0].extra.get("type"), Some(&json!("function")));
+}
+
+#[tokio::test]
+async fn collect_response_returns_the_first_stream_error() {
+    let body: Vec<Vec<u8>> = vec![
+        frame("not json"),
+        frame(r#"{"choices":[{"index":0,"delta":{"content":"ok"}}]}"#),
+        frame("[DONE]"),
+    ];
+    let stub = StubServer::start(vec![Reply::chunks(200, body)]).await;
+    let req = ChatRequest::new("m", vec![Message::user("hi")]);
+    let err = client(&stub.base_url())
+        .chat()
+        .stream(&req, &StreamOptions::default())
+        .await
+        .unwrap()
+        .collect_response()
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::Stream { .. }), "{err:?}");
+}
+
+#[tokio::test]
 async fn non_finite_penalty_is_rejected_before_any_request() {
     let stub = StubServer::start(vec![Reply::json(200, json!({}))]).await;
     let mut req = ChatRequest::new("m", vec![Message::user("hi")]);
