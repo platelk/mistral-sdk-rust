@@ -41,6 +41,7 @@ pub mod classifiers;
 pub mod connectors;
 pub mod connectors_gateway;
 pub mod datasets;
+pub mod destinations;
 pub mod documents;
 pub mod embeddings;
 pub mod evaluations;
