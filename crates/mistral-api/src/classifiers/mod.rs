@@ -160,15 +160,66 @@ impl Classifiers<'_> {
     }
 }
 
-/// The text to moderate or classify: one string or a list of strings. Sent
-/// under the wire key `input`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// One content chunk of a moderation input (`ModerationContentChunk`): a
+/// text chunk (`{"type":"text","text":..}`) or an image-url chunk
+/// (`{"type":"image_url","image_url":..}`). Decoding is lenient: an
+/// unknown chunk type and every unmodelled member are kept in `extra`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ModerationContentChunk {
+    /// The chunk type: `"text"` or `"image_url"`; any other value is kept.
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// The text of a text chunk.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// The image url of an image-url chunk: a plain URL/data-URI string or
+    /// an object with `url` and an optional `detail` — passthrough JSON.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<Value>,
+    /// Every other member of the chunk.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl ModerationContentChunk {
+    /// Builds a text chunk.
+    #[must_use]
+    pub fn text(text: impl Into<String>) -> Self {
+        Self {
+            kind: Some("text".to_owned()),
+            text: Some(text.into()),
+            image_url: None,
+            extra: Map::new(),
+        }
+    }
+
+    /// Builds an image-url chunk from a plain URL or data-URI string.
+    #[must_use]
+    pub fn image_url(url: impl Into<String>) -> Self {
+        Self {
+            kind: Some("image_url".to_owned()),
+            text: None,
+            image_url: Some(Value::String(url.into())),
+            extra: Map::new(),
+        }
+    }
+}
+
+/// The text or content chunks to moderate or classify: one string, a list
+/// of strings, or — for `POST /v1/moderations` only, upstream
+/// `ClassificationRequest` inputs stay text-only — content chunks, one
+/// list or a batch of lists. Sent under the wire key `input`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ClassifierInput {
     /// One text.
     One(String),
     /// Many texts.
     Many(Vec<String>),
+    /// One list of content chunks (moderations only upstream).
+    Chunks(Vec<ModerationContentChunk>),
+    /// A batch of content-chunk lists (moderations only upstream).
+    ChunkBatches(Vec<Vec<ModerationContentChunk>>),
 }
 
 /// A request of `POST /v1/moderations`. `None`/`Absent` fields are omitted

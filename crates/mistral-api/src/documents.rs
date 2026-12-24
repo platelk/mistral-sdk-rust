@@ -157,6 +157,51 @@ impl<'de> Deserialize<'de> for ProcessStatus {
     }
 }
 
+/// Why a document's processing failed, when the cause is outside the
+/// document itself (`DocumentProcessErrorCode`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DocumentProcessErrorCode {
+    /// `"billing_refused"`: the organization's billing refused the model
+    /// calls processing needs (failed payment, pending API tier or
+    /// exhausted budget).
+    BillingRefused,
+    /// Any other value, kept as is.
+    Unknown(String),
+}
+
+impl DocumentProcessErrorCode {
+    /// The wire string of this code.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::BillingRefused => "billing_refused",
+            Self::Unknown(value) => value,
+        }
+    }
+}
+
+impl Serialize for DocumentProcessErrorCode {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for DocumentProcessErrorCode {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = String::deserialize(deserializer)?;
+        Ok(match value.as_str() {
+            "billing_refused" => Self::BillingRefused,
+            _ => Self::Unknown(value),
+        })
+    }
+}
+
 /// The query of `GET /v1/libraries/{library_id}/documents`
 /// (`LibrariesDocumentsListV1Request`).
 #[derive(Clone, Debug, Default)]
@@ -260,6 +305,10 @@ pub struct Document {
     /// The number of pages.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub number_of_pages: Nullable<i64>,
+    /// Why processing failed, when the cause is outside the document. Set
+    /// only when `process_status` is `error`.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub process_error_code: Nullable<DocumentProcessErrorCode>,
     /// The tokens of the main content.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub tokens_processing_main_content: Nullable<i64>,

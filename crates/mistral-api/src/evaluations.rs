@@ -17,7 +17,7 @@
 //! `extra` and re-serialised unchanged. Selectors, definitions, filter
 //! inputs, run/record payloads and statistics are passthrough JSON.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use crate::{Client, Error, Nullable, RawBody, RawRequest, RequestOptions};
@@ -431,6 +431,113 @@ pub struct CompareRunsRequest {
     pub extra: Map<String, Value>,
 }
 
+/// The execution status of one evaluation run record
+/// (`RecordExecutionStatus`): the wire values of the `statuses` filter of
+/// the record search and of the statistics compute.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RecordExecutionStatus {
+    /// `"in_progress"`.
+    InProgress,
+    /// `"completed"`.
+    Completed,
+    /// `"failed"`.
+    Failed,
+    /// `"waiting"`.
+    Waiting,
+    /// Any other value, kept as is.
+    Unknown(String),
+}
+
+impl RecordExecutionStatus {
+    /// The wire string of this status.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::InProgress => "in_progress",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::Waiting => "waiting",
+            Self::Unknown(value) => value,
+        }
+    }
+}
+
+impl Serialize for RecordExecutionStatus {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for RecordExecutionStatus {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = String::deserialize(deserializer)?;
+        Ok(match value.as_str() {
+            "in_progress" => Self::InProgress,
+            "completed" => Self::Completed,
+            "failed" => Self::Failed,
+            "waiting" => Self::Waiting,
+            _ => Self::Unknown(value),
+        })
+    }
+}
+
+/// Per-record live generation counters reported on heartbeats while a
+/// record is in flight (`ActiveRecordProgress`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ActiveRecordProgress {
+    /// The input record id.
+    pub input_record_id: String,
+    /// The completed generations of this record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_generations: Option<i64>,
+    /// The failed generations of this record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_generations: Option<i64>,
+    /// The running generations of this record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_generations: Option<i64>,
+    /// The total generations of this record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_generations: Option<i64>,
+    /// Every other field of the progress entry.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The ephemeral live progress snapshot reported by a running client on
+/// heartbeats (`RunProgressSnapshot`). Cleared when the run reaches a
+/// terminal status; older clients omit it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RunProgressSnapshot {
+    /// The completed generations of the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_generations: Option<i64>,
+    /// The failed generations of the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_generations: Option<i64>,
+    /// The running generations of the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_generations: Option<i64>,
+    /// The total generations of the run.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub total_generations: Nullable<i64>,
+    /// The currently active records (up to 50).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_records: Option<Vec<ActiveRecordProgress>>,
+    /// The total number of active records.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub active_records_total: Nullable<i64>,
+    /// Every other field of the snapshot.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 /// One evaluation run (`EvaluationRunV2Response`); the deep fields are
 /// kept in `extra`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -456,6 +563,23 @@ pub struct EvaluationRun {
     /// The run name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// The expected total number of input records in this run. Null for
+    /// runs created before this counter existed.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub input_record_count: Nullable<i64>,
+    /// The timestamp of the most recent liveness heartbeat while the run
+    /// is in flight (ISO 8601). Null when the client never sent a
+    /// heartbeat.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub last_heartbeat_at: Nullable<String>,
+    /// The short machine-readable reason when a run settled abnormally
+    /// (for example `heartbeat_timeout`).
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub status_reason: Nullable<String>,
+    /// The ephemeral live progress snapshot reported by the running
+    /// worker. Cleared once the run reaches a terminal status.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub progress_snapshot: Nullable<RunProgressSnapshot>,
     /// Every other field of the run.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -485,6 +609,72 @@ pub struct RunsComparison {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub candidates: Vec<Value>,
     /// Every other field of the response.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// One bin of a numeric evaluator's score histogram (`HistogramBin`): the
+/// scores from `start` up to `end`. A bin includes `start` and excludes
+/// `end`, except the last bin, which includes `end`; the first and last
+/// bins also count the scores below and above the range.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HistogramBin {
+    /// The inclusive lower bound of the bin.
+    pub start: f64,
+    /// The exclusive upper bound of the bin (inclusive on the last bin).
+    pub end: f64,
+    /// The number of scores in the bin.
+    pub count: i64,
+    /// Every other field of the bin.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The statistics of one numeric evaluator (`NumericStatistics`); a value
+/// of the [`RunStatistics::statistics`] map decodes into this shape. The
+/// per-score `values` stay passthrough JSON.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct NumericStatistics {
+    /// The statistics type, `"numeric"`.
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// The per-score values, passthrough JSON.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub values: Nullable<Vec<Value>>,
+    /// The number of scored samples.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample_count: Option<i64>,
+    /// The average score.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub avg: Nullable<f64>,
+    /// The minimum score.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub min: Nullable<f64>,
+    /// The maximum score.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub max: Nullable<f64>,
+    /// The standard deviation of the scores.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub std: Nullable<f64>,
+    /// The number of scores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<i64>,
+    /// The expected number of scores.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub expected_count: Nullable<i64>,
+    /// The number of failed tasks.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub task_error_count: Nullable<i64>,
+    /// The number of failed scorers.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub scorer_error_count: Nullable<i64>,
+    /// The standard error of the average.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub std_error: Nullable<f64>,
+    /// The score histogram bins.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub histogram: Nullable<Vec<HistogramBin>>,
+    /// Every other field of the statistics.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
