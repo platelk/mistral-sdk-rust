@@ -80,6 +80,8 @@ pub enum WebhookProvider {
     Whatsapp,
     /// `"rootly"`.
     Rootly,
+    /// `"gitlab"`.
+    Gitlab,
     /// `"custom"`.
     Custom,
     /// Any other value, kept as is.
@@ -97,6 +99,7 @@ wire_string!(
     Ashby => "ashby",
     Whatsapp => "whatsapp",
     Rootly => "rootly",
+    Gitlab => "gitlab",
     Custom => "custom",
 );
 

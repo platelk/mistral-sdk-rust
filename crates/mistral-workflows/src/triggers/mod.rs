@@ -15,7 +15,7 @@ use crate::control_plane::Workflows;
 
 pub use types::{
     CreateTrigger, ListTriggerEvents, ListTriggers, OwnerType, Trigger, TriggerEvent,
-    TriggerEventList,
+    TriggerEventList, TriggerState,
 };
 
 /// The `/v1/triggers` path prefix.

@@ -59,6 +59,29 @@ pub enum OwnerType {
 
 wire_string!(OwnerType, Workspace => "workspace", User => "user");
 
+/// The state of a trigger (`TriggerState`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TriggerState {
+    /// `"active"`.
+    Active,
+    /// `"deactivated_by_user"`.
+    DeactivatedByUser,
+    /// `"deactivated_after_repeated_failures"`.
+    DeactivatedAfterRepeatedFailures,
+    /// `"deactivated_by_mistral"`.
+    DeactivatedByMistral,
+    /// Any other value, kept as is.
+    Unknown(String),
+}
+
+wire_string!(
+    TriggerState,
+    Active => "active",
+    DeactivatedByUser => "deactivated_by_user",
+    DeactivatedAfterRepeatedFailures => "deactivated_after_repeated_failures",
+    DeactivatedByMistral => "deactivated_by_mistral",
+);
+
 /// The body of `POST /v1/triggers` (`CreateTrigger`); `action` is
 /// passthrough JSON.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -119,6 +142,9 @@ pub struct Trigger {
     /// The human-readable title.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// The state of the trigger.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<TriggerState>,
     /// Every other field of the trigger.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
