@@ -1,9 +1,9 @@
 # Automated parity audit — client-python vs mistral-sdk-rust
 
-- Python SDK: `mistralai/client-python` @ `9c155667` (`src/mistralai/client` + `src/mistralai/extra`)
-- Rust SDK: `mistral-sdk-rust` @ `762429c` (`crates/*/src`)
-- Python routes: **289** (client + extra), Rust routes: **346**
-- Missing in Rust (`client/`): **0**, method mismatches: **0**, extra in Rust: 49, query-param drift: 170, unresolved Rust call sites: 0
+- Python SDK: `mistralai/client-python` @ `b53a00c8` (`src/mistralai/client` + `src/mistralai/extra`)
+- Rust SDK: `mistral-sdk-rust` @ `313dbd6` (`crates/*/src`)
+- Python routes: **294** (client + extra), Rust routes: **351**
+- Missing in Rust (`client/`): **0**, method mismatches: **0**, extra in Rust: 49, query-param drift: 173, unresolved Rust call sites: 0
 - `extra/` backlog (W3-2..W3-5 scope, not gated): 0 routes
 
 Generated deterministically by `scripts/parity_audit.py` (stdlib only, no network).
@@ -74,7 +74,7 @@ None.
 | POST | /v1/workflows/executions/{}/reset | ['crates/mistral-workflows/src/executions/mod.rs:326'] |
 | GET | /v1/workflows/workers/whoami | ['crates/mistral-workflows/src/whoami.rs:65'] |
 
-## Query-param drift (same route, different query params) (170)
+## Query-param drift (same route, different query params) (173)
 
 | method | path | scope | python_only | rust_only | files |
 |---|---|---|---|---|---|
@@ -82,6 +82,7 @@ None.
 | DELETE | /v1/audio/sessions/{} | client | ['instructions', 'stt', 'tools', 'turn'] | [] | ['src/mistralai/client/audio_sessions.py::update_async'] |
 | DELETE | /v1/context/search-indexes/{}/documents | client | ['document_ids'] | [] | ['src/mistralai/client/search_indexes.py::delete_documents'] |
 | DELETE | /v1/libraries/{}/share | client | ['org_id', 'share_with_type', 'share_with_uuid'] | [] | ['src/mistralai/client/accesses.py::delete'] |
+| DELETE | /v1/observability/destinations/{} | client | ['enabled', 'endpoint', 'headers', 'insecure', 'name', 'protocol', 'sampling', 'selectors', 'slug'] | [] | ['src/mistralai/client/destinations.py::update_async'] |
 | GET | /v1/agents | client | ['deployment_chat', 'id', 'metadata', 'name', 'page_size', 'search', 'sources'] | [] | ['src/mistralai/client/beta_agents.py::list'] |
 | GET | /v1/agents/pages | client | ['deployment_chat', 'id', 'metadata', 'name', 'page_size', 'search', 'sources'] | [] | ['src/mistralai/client/beta_agents.py::list_pages'] |
 | GET | /v1/agents/{} | client | ['agent_version'] | [] | ['src/mistralai/client/beta_agents.py::get'] |
@@ -133,7 +134,7 @@ None.
 | GET | /v1/workflows/schedules | client | ['next_page_token', 'page_size', 'search', 'status', 'user_id', 'workflow_name'] | [] | ['src/mistralai/client/schedules.py::get_schedules'] |
 | GET | /v1/workflows/{}/metrics | client | ['end_time', 'start_time'] | [] | ['src/mistralai/client/metrics.py::get_workflow_metrics'] |
 | GET | /v2/audio/voices | client | ['page_token', 'query'] | [] | ['src/mistralai/client/voices.py::search'] |
-| GET | /v2/prompts | client | ['fields', 'page_size', 'page_token', 'sort_direction_query_parameter', 'sort_direction_query_parameter1', 'sort_field'] | ['pageSize', 'sort.direction', 'sort.field', 'sort_direction'] | ['src/mistralai/client/beta_prompts.py::list'] |
+| GET | /v2/prompts | client | ['fields', 'page_size', 'page_token', 'search', 'sort_direction_query_parameter', 'sort_direction_query_parameter1', 'sort_field'] | ['pageSize', 'sort.direction', 'sort.field', 'sort_direction'] | ['src/mistralai/client/beta_prompts.py::list'] |
 | GET | /v2/prompts/{} | client | ['fields'] | [] | ['src/mistralai/client/beta_prompts.py::get'] |
 | GET | /v2/prompts/{}/versions/{} | client | ['fields'] | [] | ['src/mistralai/client/beta_prompts.py::get_version'] |
 | GET | /v2/skills | client | ['fields', 'page_size', 'page_token', 'sort_direction_query_parameter', 'sort_direction_query_parameter1', 'sort_field'] | ['pageSize', 'sort.direction', 'sort.field', 'sort_direction'] | ['src/mistralai/client/skills.py::list'] |
@@ -150,7 +151,7 @@ None.
 | PATCH | /v1/libraries/{}/documents/{} | client | ['attributes', 'expires_at', 'name'] | [] | ['src/mistralai/client/documents.py::update'] |
 | PATCH | /v1/observability/datasets/{} | client | ['description', 'metadata', 'name'] | [] | ['src/mistralai/client/datasets.py::delete'] |
 | PATCH | /v1/observability/scorers/{} | client | ['config', 'description', 'name'] | [] | ['src/mistralai/client/scorers.py::update'] |
-| PATCH | /v1/service-accounts/{} | client | ['description'] | [] | ['src/mistralai/client/service_accounts.py::update'] |
+| PATCH | /v1/service-accounts/{} | client | ['description', 'role_ids'] | [] | ['src/mistralai/client/service_accounts.py::update'] |
 | PATCH | /v1/workflows/deployments/{} | client | ['resources', 'spec'] | [] | ['src/mistralai/client/deployments.py::update_deployment'] |
 | PATCH | /v1/workflows/schedules/{} | client | ['schedule'] | [] | ['src/mistralai/client/schedules.py::unschedule_workflow'] |
 | PATCH | /v2/prompts/{} | client | ['description', 'sharing_scope', 'title', 'workspace_relation'] | [] | ['src/mistralai/client/beta_prompts.py::update_metadata'] |
@@ -162,8 +163,8 @@ None.
 | POST | /v1/audio/agents | client | ['configuration', 'description', 'name'] | [] | ['src/mistralai/client/audio_agents.py::create'] |
 | POST | /v1/audio/sessions | client | ['agent_id', 'agent_version', 'instructions', 'llm', 'stt', 'tools', 'tts', 'turn', 'welcome_message', 'worker_name'] | [] | ['src/mistralai/client/audio_sessions.py::create'] |
 | POST | /v1/audio/sessions/{}/close | client | ['instructions', 'stt', 'tools', 'turn'] | [] | ['src/mistralai/client/audio_sessions.py::update_async'] |
-| POST | /v1/audio/speech | client | ['additional_properties', 'conversation_history', 'expressiveness', 'input', 'metadata', 'model', 'phoneme_hints', 'prompt_cache_key', 'ref_audio', 'response_format', 'stream', 'voice_id', 'watermarking'] | [] | ['src/mistralai/client/speech.py::complete'] |
-| POST | /v1/audio/transcriptions | client | ['context_bias', 'diarize', 'file', 'file_id', 'file_url', 'language', 'model', 'speaker_references', 'temperature', 'timestamp_granularities'] | [] | ['src/mistralai/client/transcriptions.py::complete', 'src/mistralai/client/transcriptions.py::stream'] |
+| POST | /v1/audio/speech | client | ['additional_properties', 'conversation_history', 'expressiveness', 'input', 'language', 'metadata', 'model', 'phoneme_hints', 'prompt_cache_key', 'ref_audio', 'response_format', 'stream', 'voice_id', 'voice_locale', 'watermarking'] | [] | ['src/mistralai/client/speech.py::complete'] |
+| POST | /v1/audio/transcriptions | client | ['context_bias', 'diarize', 'file', 'file_id', 'file_url', 'language', 'languages', 'model', 'speaker_references', 'temperature', 'timestamp_granularities'] | [] | ['src/mistralai/client/transcriptions.py::complete', 'src/mistralai/client/transcriptions.py::stream'] |
 | POST | /v1/audio/voices | client | ['age', 'color', 'description', 'gender', 'languages', 'name', 'retention_notice', 'sample_audio', 'sample_filename', 'tags'] | [] | ['src/mistralai/client/voices.py::create'] |
 | POST | /v1/batch/jobs | client | ['agent_id', 'endpoint', 'input_files', 'metadata', 'model', 'requests', 'timeout_hours'] | [] | ['src/mistralai/client/jobs.py::create'] |
 | POST | /v1/chat/classifications | client | ['input', 'model'] | [] | ['src/mistralai/client/classifiers.py::classify_chat'] |
@@ -195,9 +196,10 @@ None.
 | POST | /v1/observability/datasets/{}/imports/from-spans | client | ['mapping_contract', 'span_references'] | [] | ['src/mistralai/client/datasets.py::import_from_spans'] |
 | POST | /v1/observability/datasets/{}/records | client | ['payload', 'properties', 'source'] | [] | ['src/mistralai/client/datasets.py::create_record'] |
 | POST | /v1/observability/datasets/{}/records/bulk | client | ['records'] | [] | ['src/mistralai/client/datasets.py::create_records'] |
+| POST | /v1/observability/destinations | client | ['enabled', 'endpoint', 'headers', 'insecure', 'name', 'protocol', 'sampling', 'selectors', 'slug', 'workspace_id'] | [] | ['src/mistralai/client/destinations.py::create'] |
 | POST | /v1/observability/evaluation-runs_v2/search | client | ['evaluation_run_filter_input', 'page', 'page_size'] | [] | ['src/mistralai/client/evaluations_runs.py::search_all'] |
-| POST | /v1/observability/evaluation-runs_v2/{}/records/search | client | ['goal_filters', 'input_filters', 'output_filters', 'page', 'page_size', 'score_filters', 'sort'] | [] | ['src/mistralai/client/evaluations_records.py::search'] |
-| POST | /v1/observability/evaluation-runs_v2/{}/statistics/compute | client | ['goal_filters', 'input_filters', 'output_filters', 'score_filters', 'sort'] | [] | ['src/mistralai/client/evaluations_runs.py::compute_statistics'] |
+| POST | /v1/observability/evaluation-runs_v2/{}/records/search | client | ['goal_filters', 'input_filters', 'output_filters', 'page', 'page_size', 'score_filters', 'sort', 'statuses'] | [] | ['src/mistralai/client/evaluations_records.py::search'] |
+| POST | /v1/observability/evaluation-runs_v2/{}/statistics/compute | client | ['goal_filters', 'input_filters', 'output_filters', 'score_filters', 'sort', 'statuses'] | [] | ['src/mistralai/client/evaluations_runs.py::compute_statistics'] |
 | POST | /v1/observability/evaluations_v2/{}/runs/search | client | ['creator_ids', 'evaluation_ids', 'goal_filters', 'metadata', 'ownership', 'page', 'page_size', 'project_ids', 'run_ids', 'score_filters', 'statuses', 'system', 'tags', 'updated_since'] | [] | ['src/mistralai/client/evaluations_runs.py::search'] |
 | POST | /v1/observability/logs/search | client | ['cursor', 'from', 'order', 'page_size', 'search_expression', 'to'] | [] | ['src/mistralai/client/logs.py::search'] |
 | POST | /v1/observability/pipeline-results/search | client | ['cursor', 'from', 'page_size', 'pipeline_config_slugs', 'search_expression', 'to'] | [] | ['src/mistralai/client/spans.py::search_pipeline_results'] |
@@ -240,6 +242,7 @@ None.
 | PUT | /v1/libraries/{} | client | ['description', 'name'] | [] | ['src/mistralai/client/libraries.py::libraries_update_v1'] |
 | PUT | /v1/libraries/{}/documents/{} | client | ['attributes', 'expires_at', 'name'] | [] | ['src/mistralai/client/documents.py::libraries_documents_update_v1'] |
 | PUT | /v1/libraries/{}/share | client | ['level', 'org_id', 'share_with_type', 'share_with_uuid'] | [] | ['src/mistralai/client/accesses.py::update_or_create'] |
+| PUT | /v1/observability/destinations/{} | client | ['enabled', 'endpoint', 'headers', 'insecure', 'name', 'protocol', 'sampling', 'selectors', 'slug'] | [] | ['src/mistralai/client/destinations.py::update'] |
 | PUT | /v1/observability/pipelines/{} | client | ['definitions', 'description', 'enabled', 'name', 'selectors'] | [] | ['src/mistralai/client/evaluations.py::update_pipeline'] |
 | PUT | /v1/rag/ingestion_pipeline_configurations | client | ['name', 'pipeline_composition'] | [] | ['src/mistralai/client/ingestion_pipeline_configurations.py::register'] |
 | PUT | /v1/rag/ingestion_pipeline_configurations/{}/run_info | client | ['chunks_count', 'execution_time'] | [] | ['src/mistralai/client/ingestion_pipeline_configurations.py::update_run_info'] |
