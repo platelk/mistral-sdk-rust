@@ -191,3 +191,79 @@ async fn update_sends_role_ids_and_rejects_extra_collision() {
     let body = stub2.requests()[0].body.clone().unwrap();
     assert!(body.get("role_ids").is_none());
 }
+
+/// Billing: `Budget.merged`, `BudgetDetail.included`/`windows` and the new
+/// `BudgetWindow` struct decode and round-trip per upstream `b53a00c8`
+/// (`getbudgetresponse.py`, `budgetdetail.py`, `budgetwindow.py`).
+#[tokio::test]
+async fn billing_budget_decodes_merged_included_and_windows() {
+    let stub = StubServer::start(vec![Reply::json(
+        200,
+        json!({
+            "merged": true,
+            "vibe_budget": {
+                "usage_percentage": 12.5,
+                "initial_budget": 100.0,
+                "reset_at": null,
+                "currency": "USD",
+                "payg_enabled": true,
+                "included": true,
+                "windows": [{
+                    "name": "month",
+                    "counts_for": "customer",
+                    "amount": null,
+                    "used": 12.5,
+                    "usage_percentage": 25.0,
+                    "included": true,
+                    "resets_at": null
+                }]
+            },
+            "api_budget": {
+                "usage_percentage": 0.0,
+                "initial_budget": 50.0,
+                "reset_at": null,
+                "currency": null,
+                "included": false,
+                "windows": []
+            }
+        }),
+    )])
+    .await;
+    let client = test_client(&stub.base_url());
+
+    let budget = client
+        .billing()
+        .get_budget(&RequestOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(budget.merged, Some(true));
+    let vibe = budget.vibe_budget.clone().unwrap();
+    assert_eq!(vibe.included, Some(true));
+    let windows = vibe.windows.clone().unwrap();
+    assert_eq!(windows.len(), 1);
+    let w = &windows[0];
+    assert_eq!(w.name.as_deref(), Some("month"));
+    assert_eq!(w.counts_for.as_deref(), Some("customer"));
+    assert_eq!(w.amount, Nullable::Null);
+    assert_eq!(w.used, Nullable::Value(12.5));
+    assert_eq!(w.usage_percentage, Some(25.0));
+    assert_eq!(w.included, Some(true));
+    assert_eq!(w.resets_at, Nullable::Null);
+    let api = budget.api_budget.clone().unwrap();
+    assert_eq!(api.included, Some(false));
+    assert_eq!(api.windows, Some(Vec::new()));
+
+    // Round-trip encode keeps the typed fields on the wire.
+    let round = serde_json::to_value(&budget).unwrap();
+    assert_eq!(round["merged"], json!(true));
+    assert_eq!(round["vibe_budget"]["included"], json!(true));
+    assert_eq!(round["vibe_budget"]["windows"][0]["used"], json!(12.5));
+    assert_eq!(
+        round["vibe_budget"]["windows"][0]["amount"],
+        serde_json::Value::Null
+    );
+
+    let reqs = stub.requests();
+    assert_eq!(reqs[0].method, "GET");
+    assert_eq!(reqs[0].path, "/v1/billing/budget");
+}
