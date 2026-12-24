@@ -458,12 +458,14 @@ pub struct ExecutionStreamFrame {
 }
 
 /// The `data` payload of one SSE frame of `GET
-/// /v1/workflows/executions/{execution_id}/logs/stream`: one log record,
-/// or any other payload kept as the whole JSON value.
+/// /v1/workflows/executions/{execution_id}/logs/stream`: one log record, a
+/// stream error, or any other payload kept as the whole JSON value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExecutionLogStreamData {
     /// One execution log record.
     Log(ExecutionLogRecord),
+    /// A stream error.
+    Error(WorkflowStreamError),
     /// Any other payload, kept as the whole JSON value and re-serialised
     /// unchanged.
     Unknown(Value),
@@ -482,6 +484,7 @@ impl Serialize for ExecutionLogStreamData {
     {
         match self {
             Self::Log(value) => value.serialize(serializer),
+            Self::Error(value) => value.serialize(serializer),
             Self::Unknown(value) => value.serialize(serializer),
         }
     }
@@ -494,7 +497,12 @@ impl<'de> Deserialize<'de> for ExecutionLogStreamData {
     {
         let value = Value::deserialize(deserializer)?;
         let has = |key: &str| value.get(key).is_some_and(|v| !v.is_null());
-        Ok(if has("body") || has("severity_text") || has("trace_id") {
+        Ok(if has("error") && has("reason") {
+            match serde_json::from_value::<WorkflowStreamError>(value.clone()) {
+                Ok(parsed) => Self::Error(parsed),
+                Err(_) => Self::Unknown(value),
+            }
+        } else if has("body") || has("severity_text") || has("trace_id") {
             match serde_json::from_value::<ExecutionLogRecord>(value.clone()) {
                 Ok(parsed) => Self::Log(parsed),
                 Err(_) => Self::Unknown(value),

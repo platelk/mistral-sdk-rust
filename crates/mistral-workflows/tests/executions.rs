@@ -385,12 +385,14 @@ async fn stream_execution_logs_decodes_log_frames_until_done() {
             assert_eq!(record.body.as_deref(), Some("hi"));
             assert_eq!(record.severity_text.as_deref(), Some("INFO"));
         }
+        ExecutionLogStreamData::Error(err) => panic!("expected Log, got error {err:?}"),
         other @ ExecutionLogStreamData::Unknown(_) => panic!("expected Log, got {other:?}"),
     }
 
     let second = stream.next().await.unwrap().unwrap();
     match &second.data {
         ExecutionLogStreamData::Unknown(value) => assert_eq!(value["raw"], json!(1)),
+        ExecutionLogStreamData::Error(err) => panic!("expected Unknown, got error {err:?}"),
         other @ ExecutionLogStreamData::Log(_) => panic!("expected Unknown, got {other:?}"),
     }
     assert!(stream.next().await.is_none(), "ends at [DONE]");
