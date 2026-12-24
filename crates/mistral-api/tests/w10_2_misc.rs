@@ -18,6 +18,7 @@
 
 use std::time::Duration;
 
+use mistral_api::prompts::ListPromptsQuery;
 use mistral_api::service_accounts::{
     ListServiceAccountsQuery, ServiceAccountKind, UpdateServiceAccountRequest,
 };
@@ -109,6 +110,32 @@ async fn list_kind_null_and_unknown_query_values() {
     };
     sa.list(&unknown_kind, &opts).await.unwrap();
     assert_eq!(stub.requests()[1].path, "/v1/service-accounts?kind=robot");
+}
+
+#[tokio::test]
+async fn prompts_list_sends_search_query() {
+    let stub = StubServer::start(vec![Reply::json(200, json!({"data": []}))]).await;
+    let client = test_client(&stub.base_url());
+    let opts = RequestOptions::default();
+
+    let query = ListPromptsQuery {
+        search: Some("hello world".to_owned()),
+        ..Default::default()
+    };
+    let page = client.prompts().list(&query, &opts).await.unwrap();
+    assert!(page.data.is_empty());
+    assert_eq!(stub.requests()[0].method, "GET");
+    assert_eq!(stub.requests()[0].path, "/v2/prompts?search=hello+world");
+
+    // Absent search sends no param at all.
+    let stub2 = StubServer::start(vec![Reply::json(200, json!({"data": []}))]).await;
+    let client2 = test_client(&stub2.base_url());
+    client2
+        .prompts()
+        .list(&ListPromptsQuery::default(), &opts)
+        .await
+        .unwrap();
+    assert_eq!(stub2.requests()[0].path, "/v2/prompts");
 }
 
 #[tokio::test]
