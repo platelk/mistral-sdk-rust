@@ -1,7 +1,7 @@
 # Automated parity audit — client-python vs mistral-sdk-rust
 
 - Python SDK: `mistralai/client-python` @ `b53a00c8` (`src/mistralai/client` + `src/mistralai/extra`)
-- Rust SDK: `mistral-sdk-rust` @ `3f52434` (`crates/*/src`)
+- Rust SDK: `mistral-sdk-rust` @ `59f168f` (`crates/*/src`)
 - Python routes: **294** (client + extra), Rust routes: **351**
 - Missing in Rust (`client/`): **0**, method mismatches: **0**, extra in Rust: 49, query-param drift: 173, unresolved Rust call sites: 0
 - `extra/` backlog (W3-2..W3-5 scope, not gated): 0 routes
@@ -65,7 +65,7 @@ None.
 | PUT | /v1/connectors-gateway/{}/{} | ['crates/mistral-api/src/connectors_gateway/mod.rs:323'] |
 | PATCH | /v1/connectors-gateway/{}/{} | ['crates/mistral-api/src/connectors_gateway/mod.rs:338'] |
 | DELETE | /v1/connectors-gateway/{}/{} | ['crates/mistral-api/src/connectors_gateway/mod.rs:352'] |
-| POST | /v1/observability/evaluations_v2/{}/runs/compare | ['crates/mistral-api/src/evaluations.rs:860'] |
+| POST | /v1/observability/evaluations_v2/{}/runs/compare | ['crates/mistral-api/src/evaluations.rs:1050'] |
 | POST | /v1/audio/workers/registration-token | ['crates/mistral-voice-agents/src/worker.rs:143'] |
 | POST | /v1/workflows/{}/tags | ['crates/mistral-workflows/src/control_plane/mod.rs:468'] |
 | POST | /v1/workflows/deployments/{}/unharden | ['crates/mistral-workflows/src/deployments/mod.rs:181'] |

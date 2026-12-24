@@ -400,6 +400,17 @@ pub(crate) struct ValidationBody {
     pub(crate) detail: Vec<ValidationDetail>,
 }
 
+/// The top-level `code` of a 422 validation error body
+/// (`HTTPValidationErrorCode`): a string or an integer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum HttpValidationErrorCode {
+    /// A string code.
+    Str(String),
+    /// An integer code.
+    Int(i64),
+}
+
 /// The response headers as `(lowercased name, lossy value)` pairs, duplicates
 /// kept in arrival order.
 pub(crate) fn response_headers(resp: &reqwest::Response) -> Vec<(String, String)> {

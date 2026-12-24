@@ -4,7 +4,9 @@
 
 use std::time::Duration;
 
-use crate::common::ValidationDetail;
+use serde::Deserialize;
+
+use crate::common::{HttpValidationErrorCode, ValidationDetail};
 
 /// Why a call to the Mistral API failed.
 #[non_exhaustive]
@@ -153,6 +155,23 @@ impl Error {
             Self::Api { status, .. } => *status >= 500,
             _ => false,
         }
+    }
+
+    /// The top-level `code` of a 422 validation error body
+    /// ([`HttpValidationErrorCode`]), when this is an [`Error::Validation`]
+    /// and the body — possibly truncated at 512 bytes — still parses as a
+    /// JSON object with a string or integer `code`. `None` for every other
+    /// error and for a body without a parseable `code`.
+    #[must_use]
+    pub fn validation_code(&self) -> Option<HttpValidationErrorCode> {
+        let Self::Validation { body, .. } = self else {
+            return None;
+        };
+        #[derive(Deserialize)]
+        struct CodeBody {
+            code: Option<HttpValidationErrorCode>,
+        }
+        serde_json::from_str::<CodeBody>(body).ok()?.code
     }
 }
 
