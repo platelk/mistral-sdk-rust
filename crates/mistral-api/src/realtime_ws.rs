@@ -529,6 +529,17 @@ pub struct TranscriptionTextDelta {
     pub extra: Map<String, Value>,
 }
 
+/// A `transcription.flush_done` event (`TranscriptionStreamFlushDone`):
+/// every word spoken before the client's `input_audio.flush_now` has been
+/// sent. Carries no payload beyond the type tag; unmodelled keys are kept
+/// in `extra`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TranscriptionFlushDone {
+    /// Extra fields the crate does not model, re-serialised unchanged.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 /// A `transcription.done` event (`TranscriptionStreamDone`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TranscriptionDone {
@@ -608,6 +619,8 @@ pub enum TranscriptionEvent {
     TextDelta(TranscriptionTextDelta),
     /// `transcription.done`.
     Done(TranscriptionDone),
+    /// `transcription.flush_done`.
+    FlushDone(TranscriptionFlushDone),
     /// `turn.start`.
     TurnStart(TurnStart),
     /// `turn.eager_end`.
@@ -659,6 +672,10 @@ impl WsEvent for TranscriptionEvent {
             },
             "transcription.done" => match decode_inner::<TranscriptionDone>(&value) {
                 Ok(inner) => Self::Done(inner),
+                Err(err) => fallback(&err),
+            },
+            "transcription.flush_done" => match decode_inner::<TranscriptionFlushDone>(&value) {
+                Ok(inner) => Self::FlushDone(inner),
                 Err(err) => fallback(&err),
             },
             "turn.start" => match decode_inner::<TurnStart>(&value) {
@@ -714,6 +731,7 @@ impl Serialize for TranscriptionEvent {
             Self::Segment(inner) => encode_event("transcription.segment", inner),
             Self::TextDelta(inner) => encode_event("transcription.text.delta", inner),
             Self::Done(inner) => encode_event("transcription.done", inner),
+            Self::FlushDone(inner) => encode_event("transcription.flush_done", inner),
             Self::TurnStart(inner) => encode_event("turn.start", inner),
             Self::TurnEagerEnd(inner) => encode_event("turn.eager_end", inner),
             Self::TurnResume(inner) => encode_event("turn.resume", inner),
@@ -760,6 +778,10 @@ pub struct TranscriptionSessionUpdate {
     /// The BCP 47 language tag of the input audio.
     #[serde(skip_serializing_if = "Nullable::is_absent")]
     pub language: Nullable<String>,
+    /// BCP 47 language tags of the candidate languages; exclusive with
+    /// `language`.
+    #[serde(skip_serializing_if = "Nullable::is_absent")]
+    pub languages: Nullable<Vec<String>>,
     /// Reference audio for known speakers, keyed by speaker name.
     #[serde(skip_serializing_if = "Nullable::is_absent")]
     pub speaker_references: Nullable<BTreeMap<String, String>>,
@@ -777,6 +799,7 @@ impl TranscriptionSessionUpdate {
             && self.diarize.is_absent()
             && self.context_bias.is_absent()
             && self.language.is_absent()
+            && self.languages.is_absent()
             && self.speaker_references.is_absent()
             && self.turn_detection.is_absent()
     }
@@ -797,6 +820,9 @@ pub struct TranscriptionConnectRequest {
     pub context_bias: Option<Vec<String>>,
     /// The BCP 47 language tag of the input audio.
     pub language: Option<String>,
+    /// BCP 47 language tags of the candidate languages; exclusive with
+    /// `language`.
+    pub languages: Option<Vec<String>>,
     /// Reference audio for known speakers, keyed by speaker name.
     pub speaker_references: Option<BTreeMap<String, String>>,
     /// The turn-detection configuration.
@@ -814,6 +840,7 @@ impl TranscriptionConnectRequest {
             diarize: None,
             context_bias: None,
             language: None,
+            languages: None,
             speaker_references: None,
             turn_detection: None,
         }
@@ -836,6 +863,10 @@ impl TranscriptionConnectRequest {
                 .map_or(Nullable::Absent, Nullable::Value),
             language: self
                 .language
+                .clone()
+                .map_or(Nullable::Absent, Nullable::Value),
+            languages: self
+                .languages
                 .clone()
                 .map_or(Nullable::Absent, Nullable::Value),
             speaker_references: self
@@ -922,6 +953,24 @@ impl TranscriptionConnection {
     pub async fn flush_audio(&mut self) -> Result<(), Error> {
         self.ensure_open()?;
         send_json(&mut self.ws, "input_audio.flush", &serde_json::Map::new()).await
+    }
+
+    /// Sends an `input_audio.flush_now` message: emit every word spoken so
+    /// far without waiting for the transcription delay; the stream goes on.
+    /// Answered by a `transcription.flush_done` event. Unlike
+    /// [`TranscriptionConnection::flush_audio`], which ends the segment.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::WebSocket`] when the connection is closed or the send fails.
+    pub async fn flush_audio_now(&mut self) -> Result<(), Error> {
+        self.ensure_open()?;
+        send_json(
+            &mut self.ws,
+            "input_audio.flush_now",
+            &serde_json::Map::new(),
+        )
+        .await
     }
 
     /// Sends an `input_audio.end` message; a no-op once closed.
@@ -1045,6 +1094,9 @@ pub struct SpeechSession {
     /// Pronunciation hints mapping a word to its ordered IPA phones.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub phoneme_hints: Nullable<BTreeMap<String, Vec<String>>>,
+    /// The base language code of the spoken language.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub language: Nullable<String>,
     /// Extra fields the crate does not model, re-serialised unchanged.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -1233,6 +1285,12 @@ pub struct SpeechSessionUpdate {
     /// Pronunciation hints mapping a word to its ordered IPA phones.
     #[serde(skip_serializing_if = "Nullable::is_absent")]
     pub phoneme_hints: Nullable<BTreeMap<String, Vec<String>>>,
+    /// The base language code to force the spoken language.
+    #[serde(skip_serializing_if = "Nullable::is_absent")]
+    pub language: Nullable<String>,
+    /// Speak a custom professional voice localized to this language or accent.
+    #[serde(skip_serializing_if = "Nullable::is_absent")]
+    pub voice_locale: Nullable<String>,
 }
 
 impl SpeechSessionUpdate {
@@ -1246,6 +1304,8 @@ impl SpeechSessionUpdate {
             && self.expressiveness.is_absent()
             && self.watermarking.is_absent()
             && self.phoneme_hints.is_absent()
+            && self.language.is_absent()
+            && self.voice_locale.is_absent()
     }
 }
 
@@ -1313,6 +1373,8 @@ impl SpeechConnectRequest {
                 .phoneme_hints
                 .clone()
                 .map_or(Nullable::Absent, Nullable::Value),
+            language: Nullable::Absent,
+            voice_locale: Nullable::Absent,
         };
         if update.is_empty() {
             None

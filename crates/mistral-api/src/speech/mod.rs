@@ -30,7 +30,7 @@ const DONE: &[u8] = b"[DONE]";
 /// The wire names of the typed fields of [`SpeechRequest`], plus `stream`,
 /// which is never part of the struct (only [`Speech::stream`] injects it): a
 /// top-level `extra` key reusing one of them is rejected before any request.
-const TYPED_KEYS: [&str; 12] = [
+const TYPED_KEYS: [&str; 14] = [
     "input",
     "model",
     "metadata",
@@ -43,6 +43,8 @@ const TYPED_KEYS: [&str; 12] = [
     "conversation_history",
     "response_format",
     "watermarking",
+    "voice_locale",
+    "language",
 ];
 
 impl Client {
@@ -209,6 +211,15 @@ pub struct SpeechRequest {
     /// Whether to watermark the output audio.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub watermarking: Nullable<bool>,
+    /// Speak a custom professional voice localized to this language or
+    /// accent, e.g. `fr`, `en_gb`; falls back to the voice's own profile
+    /// when it has not been localized to it.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub voice_locale: Nullable<String>,
+    /// Base language code to force the spoken language, e.g. `en`, `hi`,
+    /// `fr`, `zh`, `yue`; must be supported by the target model.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub language: Nullable<String>,
     /// Extra fields the crate does not model, flattened last. A key that
     /// names a typed field of this request (or `stream`) is
     /// `Error::InvalidConfig { field: "extra" }` before any request.
@@ -232,6 +243,8 @@ impl SpeechRequest {
             conversation_history: Nullable::Absent,
             response_format: None,
             watermarking: Nullable::Absent,
+            voice_locale: Nullable::Absent,
+            language: Nullable::Absent,
             extra: Map::new(),
         }
     }
