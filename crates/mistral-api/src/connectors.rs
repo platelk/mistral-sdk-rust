@@ -178,6 +178,7 @@ wire_enum! {
         None => "none",
         GithubApp => "github_app",
         SlackApp => "slack_app",
+        LinearApp => "linear_app",
     }
 }
 
@@ -245,6 +246,24 @@ wire_enum! {
         Valid => "valid",
         Invalid => "invalid",
         Error => "error",
+    }
+}
+
+wire_enum! {
+    /// A connector error code (`ConnectorErrorCode`), carried in the `code`
+    /// field of a connector error response body (`{"detail": …, "code": …}`,
+    /// e.g. a 400 from a `/v1/connectors*` call).
+    ConnectorErrorCode {
+        ConnectorsCountLimitReached => "connectors_count_limit_reached",
+        CredentialsRejected => "credentials_rejected",
+        OauthClientRegistrationFailed => "oauth_client_registration_failed",
+        ServerUnreachable => "server_unreachable",
+        CustomConnectorsDisabled => "custom_connectors_disabled",
+        ConnectorInAnotherWorkspace => "connector_in_another_workspace",
+        ConnectionInAnotherWorkspace => "connection_in_another_workspace",
+        SharedConnectorUrlsLocked => "shared_connector_urls_locked",
+        ServiceAccountShareNotSupported => "service_account_share_not_supported",
+        SharedCredentialsAmbiguous => "shared_credentials_ambiguous",
     }
 }
 
@@ -690,6 +709,11 @@ pub struct AuthenticationConfiguration {
     /// Whether these are the default credentials for the auth method.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_default: Option<bool>,
+    /// Whether the connector now requests `OAuth2` scopes these credentials
+    /// were not obtained with; reconnecting obtains credentials for the
+    /// current scopes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scopes_outdated: Option<bool>,
     /// Every other field of the credential.
     #[serde(flatten)]
     pub extra: Map<String, Value>,

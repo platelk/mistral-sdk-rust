@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::common::{HttpValidationErrorCode, ValidationDetail};
+use crate::connectors::ConnectorErrorCode;
 
 /// Why a call to the Mistral API failed.
 #[non_exhaustive]
@@ -170,6 +171,23 @@ impl Error {
         #[derive(Deserialize)]
         struct CodeBody {
             code: Option<HttpValidationErrorCode>,
+        }
+        serde_json::from_str::<CodeBody>(body).ok()?.code
+    }
+
+    /// The top-level `code` of a connector error body
+    /// ([`ConnectorErrorCode`]), when this is an [`Error::Api`] and the body
+    /// — possibly truncated at 512 bytes — still parses as a JSON object
+    /// with a string `code`. `None` for every other error and for a body
+    /// without a parseable `code`.
+    #[must_use]
+    pub fn connector_code(&self) -> Option<ConnectorErrorCode> {
+        let Self::Api { body, .. } = self else {
+            return None;
+        };
+        #[derive(Deserialize)]
+        struct CodeBody {
+            code: Option<ConnectorErrorCode>,
         }
         serde_json::from_str::<CodeBody>(body).ok()?.code
     }

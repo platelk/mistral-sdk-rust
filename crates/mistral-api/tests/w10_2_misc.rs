@@ -1,7 +1,11 @@
 //! W10-2 slice 2 (misc cluster) contract tests — service accounts
 //! `role_ids` on update + `kind` (`ServiceAccountKind` incl. `app`) on the
-//! model and the list filter, per the Option A ruling (plan note seq 90255 /
-//! slice plan seq 90260) vs upstream `b53a00c8`.
+//! model and the list filter, prompts list `search`, billing
+//! merged/included/windows, models base-card response fields, and the
+//! connectors enums (`AuthenticationType.linear_app`,
+//! `AuthenticationConfiguration.scopes_outdated`, `ConnectorErrorCode`),
+//! per the Option A ruling (plan note seq 90255 / slice plan seq 90260) vs
+//! upstream `b53a00c8`.
 //!
 //! Deterministic: zero backoff base, no sleeps, no network beyond the
 //! loopback stub.
@@ -19,6 +23,9 @@
 
 use std::time::Duration;
 
+use mistral_api::connectors::{
+    AuthenticationConfiguration, AuthenticationType, ConnectorErrorCode, GetConnectorQuery,
+};
 use mistral_api::prompts::ListPromptsQuery;
 use mistral_api::service_accounts::{
     ListServiceAccountsQuery, ServiceAccountKind, UpdateServiceAccountRequest,
@@ -395,4 +402,184 @@ async fn models_base_card_decodes_new_response_fields() {
     let reqs = stub.requests();
     assert_eq!(reqs[0].method, "GET");
     assert_eq!(reqs[0].path, "/v1/models/m1");
+}
+
+/// Connectors: `AuthenticationType` gains `linear_app` per upstream
+/// `authenticationtype.py`; every known variant round-trips and unknown
+/// values still round-trip via `Unknown`.
+#[test]
+fn authentication_type_linear_app_round_trips() {
+    let cases = [
+        (AuthenticationType::Oauth2, "oauth2"),
+        (AuthenticationType::Bearer, "bearer"),
+        (AuthenticationType::None, "none"),
+        (AuthenticationType::GithubApp, "github_app"),
+        (AuthenticationType::SlackApp, "slack_app"),
+        (AuthenticationType::LinearApp, "linear_app"),
+    ];
+    for (variant, wire) in cases {
+        assert_eq!(variant.as_str(), wire);
+        assert_eq!(
+            serde_json::to_string(&variant).unwrap(),
+            format!("\"{wire}\"")
+        );
+        let back: AuthenticationType = serde_json::from_str(&format!("\"{wire}\"")).unwrap();
+        assert_eq!(back, variant);
+    }
+    let unknown: AuthenticationType = serde_json::from_str("\"linear_app_v2\"").unwrap();
+    assert_eq!(
+        unknown,
+        AuthenticationType::Unknown("linear_app_v2".to_owned())
+    );
+    assert_eq!(
+        serde_json::to_string(&unknown).unwrap(),
+        "\"linear_app_v2\""
+    );
+}
+
+/// Connectors: `AuthenticationConfiguration.scopes_outdated` decodes,
+/// stays absent from the wire when unset, and unknown fields still land in
+/// `extra` (upstream `authenticationconfiguration.py`).
+#[test]
+fn authentication_configuration_decodes_scopes_outdated() {
+    let with: AuthenticationConfiguration = serde_json::from_value(json!({
+        "name": "creds1",
+        "authentication_type": "linear_app",
+        "scope": "user",
+        "is_default": true,
+        "scopes_outdated": true,
+        "future_field": 7
+    }))
+    .unwrap();
+    assert_eq!(
+        with.authentication_type,
+        Some(AuthenticationType::LinearApp)
+    );
+    assert_eq!(with.is_default, Some(true));
+    assert_eq!(with.scopes_outdated, Some(true));
+    assert_eq!(with.extra.get("future_field"), Some(&json!(7)));
+
+    let without: AuthenticationConfiguration = serde_json::from_value(json!({
+        "name": "creds2",
+        "authentication_type": "oauth2",
+        "scope": "user"
+    }))
+    .unwrap();
+    assert_eq!(without.scopes_outdated, None);
+
+    let round = serde_json::to_value(&with).unwrap();
+    assert_eq!(round["scopes_outdated"], json!(true));
+    assert_eq!(round["authentication_type"], json!("linear_app"));
+    assert_eq!(round["future_field"], json!(7));
+    let round_without = serde_json::to_value(&without).unwrap();
+    assert!(round_without.get("scopes_outdated").is_none());
+}
+
+/// Connectors: every `ConnectorErrorCode` literal of upstream
+/// `connectorerrorcode.py` round-trips; unknown codes round-trip via
+/// `Unknown`.
+#[test]
+fn connector_error_code_wire_round_trips() {
+    let cases = [
+        (
+            ConnectorErrorCode::ConnectorsCountLimitReached,
+            "connectors_count_limit_reached",
+        ),
+        (ConnectorErrorCode::CredentialsRejected, "credentials_rejected"),
+        (
+            ConnectorErrorCode::OauthClientRegistrationFailed,
+            "oauth_client_registration_failed",
+        ),
+        (ConnectorErrorCode::ServerUnreachable, "server_unreachable"),
+        (
+            ConnectorErrorCode::CustomConnectorsDisabled,
+            "custom_connectors_disabled",
+        ),
+        (
+            ConnectorErrorCode::ConnectorInAnotherWorkspace,
+            "connector_in_another_workspace",
+        ),
+        (
+            ConnectorErrorCode::ConnectionInAnotherWorkspace,
+            "connection_in_another_workspace",
+        ),
+        (
+            ConnectorErrorCode::SharedConnectorUrlsLocked,
+            "shared_connector_urls_locked",
+        ),
+        (
+            ConnectorErrorCode::ServiceAccountShareNotSupported,
+            "service_account_share_not_supported",
+        ),
+        (
+            ConnectorErrorCode::SharedCredentialsAmbiguous,
+            "shared_credentials_ambiguous",
+        ),
+    ];
+    for (variant, wire) in cases {
+        assert_eq!(variant.as_str(), wire);
+        assert_eq!(
+            serde_json::to_string(&variant).unwrap(),
+            format!("\"{wire}\"")
+        );
+        let back: ConnectorErrorCode = serde_json::from_str(&format!("\"{wire}\"")).unwrap();
+        assert_eq!(back, variant);
+    }
+    let unknown: ConnectorErrorCode = serde_json::from_str("\"some_future_code\"").unwrap();
+    assert_eq!(
+        unknown,
+        ConnectorErrorCode::Unknown("some_future_code".to_owned())
+    );
+    assert_eq!(
+        serde_json::to_string(&unknown).unwrap(),
+        "\"some_future_code\""
+    );
+}
+
+/// Connectors: a 400 body `{"detail": …, "code": …}` surfaces as
+/// `Error::Api` whose `connector_code()` decodes the typed code (upstream
+/// `connectorerrorresponse.py`); a body without a `code` and non-`Api`
+/// errors give `None`.
+#[tokio::test]
+async fn connector_error_code_decodes_from_api_error_body() {
+    let stub = StubServer::start(vec![
+        Reply::json(
+            400,
+            json!({"detail": "credentials rejected", "code": "credentials_rejected"}),
+        ),
+        Reply::json(400, json!({"detail": "plain failure"})),
+        Reply::json(400, json!({"detail": "future", "code": "some_future_code"})),
+    ])
+    .await;
+    let client = test_client(&stub.base_url());
+    let cx = client.connectors();
+    let opts = RequestOptions::default();
+
+    let err = cx
+        .get("c1", &GetConnectorQuery::default(), &opts)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::Api { status: 400, .. }));
+    assert_eq!(
+        err.connector_code(),
+        Some(ConnectorErrorCode::CredentialsRejected)
+    );
+
+    let err = cx
+        .get("c1", &GetConnectorQuery::default(), &opts)
+        .await
+        .unwrap_err();
+    assert_eq!(err.connector_code(), None);
+
+    let err = cx
+        .get("c1", &GetConnectorQuery::default(), &opts)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        err.connector_code(),
+        Some(ConnectorErrorCode::Unknown("some_future_code".to_owned()))
+    );
+
+    // Non-Api errors never yield a connector code.
+    assert_eq!(Error::MissingApiKey.connector_code(), None);
 }
