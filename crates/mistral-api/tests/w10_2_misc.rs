@@ -1,0 +1,166 @@
+//! W10-2 slice 2 (misc cluster) contract tests — service accounts
+//! `role_ids` on update + `kind` (`ServiceAccountKind` incl. `app`) on the
+//! model and the list filter, per the Option A ruling (plan note seq 90255 /
+//! slice plan seq 90260) vs upstream `b53a00c8`.
+//!
+//! Deterministic: zero backoff base, no sleeps, no network beyond the
+//! loopback stub.
+
+#![allow(
+    clippy::similar_names,
+    clippy::needless_pass_by_value,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    missing_docs,
+    reason = "test code"
+)]
+
+use std::time::Duration;
+
+use mistral_api::service_accounts::{
+    ListServiceAccountsQuery, ServiceAccountKind, UpdateServiceAccountRequest,
+};
+use mistral_api::{ApiKey, Client, Error, Nullable, RequestOptions, RetryPolicy};
+use mistral_test_support::{Reply, StubServer};
+use serde_json::{Map, json};
+
+fn test_client(base: &str) -> Client {
+    Client::builder(ApiKey::new("k".to_owned()))
+        .base_url(base)
+        .retry(RetryPolicy {
+            max_retries: 0,
+            backoff_base: Duration::ZERO,
+        })
+        .build()
+        .unwrap()
+}
+
+#[test]
+fn service_account_kind_wire_round_trips() {
+    let cases = [
+        (ServiceAccountKind::Service, "service"),
+        (ServiceAccountKind::Agent, "agent"),
+        (ServiceAccountKind::App, "app"),
+    ];
+    for (variant, wire) in cases {
+        assert_eq!(variant.as_str(), wire);
+        assert_eq!(
+            serde_json::to_string(&variant).unwrap(),
+            format!("\"{wire}\"")
+        );
+        let back: ServiceAccountKind = serde_json::from_str(&format!("\"{wire}\"")).unwrap();
+        assert_eq!(back, variant);
+    }
+    let unknown: ServiceAccountKind = serde_json::from_str("\"robot\"").unwrap();
+    assert_eq!(unknown, ServiceAccountKind::Unknown("robot".to_owned()));
+    assert_eq!(serde_json::to_string(&unknown).unwrap(), "\"robot\"");
+}
+
+#[tokio::test]
+async fn list_filters_by_kind_and_decodes_it() {
+    let stub = StubServer::start(vec![Reply::json(
+        200,
+        json!({"items": [
+            {"id": "sa1", "name": "bot", "kind": "app", "weird": 1},
+            {"id": "sa2", "name": "svc", "kind": "robot"}
+        ]}),
+    )])
+    .await;
+    let client = test_client(&stub.base_url());
+    let opts = RequestOptions::default();
+
+    let query = ListServiceAccountsQuery {
+        kind: Nullable::Value(ServiceAccountKind::App),
+        ..Default::default()
+    };
+    let page = client.service_accounts().list(&query, &opts).await.unwrap();
+    assert_eq!(page.items.len(), 2);
+    assert_eq!(page.items[0].kind, Some(ServiceAccountKind::App));
+    assert_eq!(page.items[0].extra.get("weird"), Some(&json!(1)));
+    assert_eq!(
+        page.items[1].kind,
+        Some(ServiceAccountKind::Unknown("robot".to_owned()))
+    );
+    assert_eq!(stub.requests()[0].path, "/v1/service-accounts?kind=app");
+}
+
+#[tokio::test]
+async fn list_kind_null_and_unknown_query_values() {
+    let stub = StubServer::start(vec![
+        Reply::json(200, json!({"items": []})),
+        Reply::json(200, json!({"items": []})),
+    ])
+    .await;
+    let client = test_client(&stub.base_url());
+    let opts = RequestOptions::default();
+    let sa = client.service_accounts();
+
+    let null_kind = ListServiceAccountsQuery {
+        kind: Nullable::Null,
+        ..Default::default()
+    };
+    sa.list(&null_kind, &opts).await.unwrap();
+    assert_eq!(stub.requests()[0].path, "/v1/service-accounts?kind=");
+
+    let unknown_kind = ListServiceAccountsQuery {
+        kind: Nullable::Value(ServiceAccountKind::Unknown("robot".to_owned())),
+        ..Default::default()
+    };
+    sa.list(&unknown_kind, &opts).await.unwrap();
+    assert_eq!(stub.requests()[1].path, "/v1/service-accounts?kind=robot");
+}
+
+#[tokio::test]
+async fn update_sends_role_ids_and_rejects_extra_collision() {
+    let stub = StubServer::start(vec![Reply::json(
+        200,
+        json!({"id": "sa1", "name": "bot", "kind": "service"}),
+    )])
+    .await;
+    let client = test_client(&stub.base_url());
+    let opts = RequestOptions::default();
+    let sa = client.service_accounts();
+
+    let mut req = UpdateServiceAccountRequest {
+        description: Nullable::Absent,
+        role_ids: Nullable::Value(vec!["r1".to_owned(), "r2".to_owned()]),
+        extra: Map::new(),
+    };
+    let updated = sa.update("sa1", &req, &opts).await.unwrap();
+    assert_eq!(updated.kind, Some(ServiceAccountKind::Service));
+    let reqs = stub.requests();
+    assert_eq!(reqs[0].method, "PATCH");
+    assert_eq!(
+        reqs[0].body.clone().unwrap()["role_ids"],
+        json!(["r1", "r2"])
+    );
+
+    // An extra key naming a now-typed field is rejected before any request.
+    for key in ["role_ids", "description"] {
+        let mut bad = UpdateServiceAccountRequest {
+            description: Nullable::Absent,
+            role_ids: Nullable::Absent,
+            extra: Map::new(),
+        };
+        bad.extra.insert(key.to_owned(), json!(1));
+        let err = sa.update("sa1", &bad, &opts).await.unwrap_err();
+        assert!(
+            matches!(err, Error::InvalidConfig { field: "extra" }),
+            "{key}: {err:?}"
+        );
+    }
+    assert_eq!(stub.requests().len(), 1);
+
+    // Absent role_ids stays absent from the wire body.
+    req.role_ids = Nullable::Absent;
+    let stub2 = StubServer::start(vec![Reply::json(200, json!({"id": "sa1"}))]).await;
+    let client2 = test_client(&stub2.base_url());
+    client2
+        .service_accounts()
+        .update("sa1", &req, &RequestOptions::default())
+        .await
+        .unwrap();
+    let body = stub2.requests()[0].body.clone().unwrap();
+    assert!(body.get("role_ids").is_none());
+}

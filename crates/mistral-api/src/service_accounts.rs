@@ -17,7 +17,7 @@ const PATH: &str = "/v1/service-accounts";
 const CREATE_TYPED_KEYS: [&str; 4] = ["name", "workspace_id", "description", "role_ids"];
 
 /// The wire names of the typed fields of [`UpdateServiceAccountRequest`].
-const UPDATE_TYPED_KEYS: [&str; 1] = ["description"];
+const UPDATE_TYPED_KEYS: [&str; 2] = ["description", "role_ids"];
 
 /// The wire names of the typed fields of [`SetServiceAccountRolesRequest`].
 const SET_ROLES_TYPED_KEYS: [&str; 1] = ["role_ids"];
@@ -141,6 +141,21 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    /// The immutable kind of a service account (`ServiceAccountKind`).
+    ServiceAccountKind {
+        Service => "service",
+        Agent => "agent",
+        App => "app",
+    }
+}
+
+impl std::fmt::Display for ServiceAccountKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// The query of `GET /v1/service-accounts`
 /// (`ListServiceAccountsV1ServiceAccountsGetRequest`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -154,6 +169,9 @@ pub struct ListServiceAccountsQuery {
     /// Substring match on the account name.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub q: Nullable<String>,
+    /// Filter by the immutable kind of the account.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub kind: Nullable<ServiceAccountKind>,
     /// Sort order of the list.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<SortOrder>,
@@ -213,6 +231,9 @@ pub struct UpdateServiceAccountRequest {
     /// The new account description.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub description: Nullable<String>,
+    /// The full set of role ids to assign.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub role_ids: Nullable<Vec<String>>,
     /// Extra fields the crate does not model, flattened last. A key that
     /// names a typed field is `Error::InvalidConfig { field: "extra" }`
     /// before any request.
@@ -264,6 +285,9 @@ pub struct ServiceAccount {
     /// The account description.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub description: Nullable<String>,
+    /// The immutable kind of the account, set at creation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ServiceAccountKind>,
     /// The creation time (ISO 8601).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
@@ -363,6 +387,7 @@ impl ServiceAccounts<'_> {
             request = request.query("include_deleted", include_deleted.to_string());
         }
         request = nullable_query(request, "q", &query.q);
+        request = nullable_query(request, "kind", &query.kind);
         if let Some(order) = &query.order {
             request = request.query("order", order.as_str().to_owned());
         }
