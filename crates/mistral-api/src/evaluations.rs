@@ -1031,11 +1031,20 @@ impl Evaluations<'_> {
     /// Compares runs of one evaluation (`POST
     /// /v1/observability/evaluations_v2/{evaluation_slug}/runs/compare`).
     ///
+    /// **Deprecated**: this route has no counterpart in upstream
+    /// client-python @ `b53a00c8` (slice plan seq 90260). It is kept for
+    /// backward compatibility with existing consumers (hivemind-v2,
+    /// axiomrift) pending a removal ruling; new code should not call it.
+    ///
     /// # Errors
     ///
     /// [`Error::InvalidConfig`] when `evaluation_slug` is empty/`.`/`..`
     /// or an `extra` key of `req` names a typed field, before any request;
     /// otherwise as in [`Evaluations::list_pipelines`].
+    #[deprecated(
+        since = "0.2.1",
+        note = "no upstream counterpart in client-python @ b53a00c8; kept for backward compatibility pending a removal ruling (plan seq 90260)"
+    )]
     pub async fn compare_runs(
         &self,
         evaluation_slug: &str,

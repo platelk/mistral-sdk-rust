@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-use crate::common::{HttpValidationErrorCode, ValidationDetail};
+use crate::common::{HttpValidationErrorCode, ObservabilityErrorCode, ValidationDetail};
 use crate::connectors::ConnectorErrorCode;
 
 /// Why a call to the Mistral API failed.
@@ -190,6 +190,52 @@ impl Error {
             code: Option<ConnectorErrorCode>,
         }
         serde_json::from_str::<CodeBody>(body).ok()?.code
+    }
+
+    /// The nested `detail.error_code` of an observability error body
+    /// ([`ObservabilityErrorCode`]), when this is an [`Error::Api`] and the
+    /// body — possibly truncated at 512 bytes — still parses as a JSON
+    /// object whose `detail` is an object with a string-or-null
+    /// `error_code` (upstream `ObservabilityErrorData.detail.error_code`,
+    /// raised on 400/404/408/409/422 from the `/v1/observability/*` routes;
+    /// a 422 with this object-shaped `detail` fails the [`Error::Validation`]
+    /// parse and lands here). `None` for every other error and for a body
+    /// without a parseable `detail.error_code`.
+    #[must_use]
+    pub fn observability_code(&self) -> Option<ObservabilityErrorCode> {
+        let Self::Api { body, .. } = self else {
+            return None;
+        };
+        #[derive(Deserialize)]
+        struct DetailBody {
+            detail: Option<Detail>,
+        }
+        #[derive(Deserialize)]
+        struct Detail {
+            error_code: Option<ObservabilityErrorCode>,
+        }
+        serde_json::from_str::<DetailBody>(body)
+            .ok()?
+            .detail?
+            .error_code
+    }
+
+    /// The nested `detail.message` of an observability error body (upstream
+    /// `ObservabilityErrorData.detail.message`), on the same terms as
+    /// [`Error::observability_code`]: a string decodes to `Some`, an absent,
+    /// `null` or non-string `detail.message` — or a non-object `detail` —
+    /// to `None`.
+    #[must_use]
+    pub fn observability_message(&self) -> Option<String> {
+        let Self::Api { body, .. } = self else {
+            return None;
+        };
+        let value: serde_json::Value = serde_json::from_str(body).ok()?;
+        value
+            .get("detail")?
+            .get("message")?
+            .as_str()
+            .map(str::to_owned)
     }
 
     /// The top-level `message` of a 422 validation error body (upstream

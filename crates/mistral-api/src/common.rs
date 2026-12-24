@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use crate::error::Error;
@@ -409,6 +409,128 @@ pub enum HttpValidationErrorCode {
     Str(String),
     /// An integer code.
     Int(i64),
+}
+
+/// A string enum with an `Unknown` fallback, serialised as its wire string.
+macro_rules! wire_enum {
+    ($(#[$meta:meta])* $name:ident { $($variant:ident => $wire:literal),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Clone, Debug, PartialEq, Eq)]
+        pub enum $name {
+            $(#[doc = concat!("`", $wire, "`.")] $variant,)+
+            /// Any other value, kept as is.
+            Unknown(String),
+        }
+
+        impl $name {
+            /// The wire string of this value.
+            #[must_use]
+            pub fn as_str(&self) -> &str {
+                match self {
+                    $(Self::$variant => $wire,)+
+                    Self::Unknown(value) => value,
+                }
+            }
+        }
+
+        impl Serialize for $name {
+            fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+            where
+                S: Serializer,
+            {
+                serializer.serialize_str(self.as_str())
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+            where
+                D: Deserializer<'de>,
+            {
+                let value = String::deserialize(deserializer)?;
+                Ok(match value.as_str() {
+                    $($wire => Self::$variant,)+
+                    _ => Self::Unknown(value),
+                })
+            }
+        }
+    };
+}
+
+wire_enum! {
+    /// An observability error code (`ObservabilityErrorCode`), carried in the
+    /// nested `detail.error_code` of an observability error response body
+    /// (`{"detail": {"message": …, "error_code": …}}`, raised on
+    /// 400/404/408/409/422 from the `/v1/observability/*` routes; upstream
+    /// `observabilityerrorcode.py` @ `b53a00c8`, 65 literals with an
+    /// `UnrecognizedStr` fallback).
+    ObservabilityErrorCode {
+        UnknownError => "UNKNOWN_ERROR",
+        ValidationError => "VALIDATION_ERROR",
+        AuthForbidden => "AUTH_FORBIDDEN",
+        AuthForbiddenNotWorkspaceAdmin => "AUTH_FORBIDDEN_NOT_WORKSPACE_ADMIN",
+        AuthForbiddenWorkspaceNotFound => "AUTH_FORBIDDEN_WORKSPACE_NOT_FOUND",
+        AuthForbiddenRoleNotFound => "AUTH_FORBIDDEN_ROLE_NOT_FOUND",
+        AuthUnauthorized => "AUTH_UNAUTHORIZED",
+        FeatureNotSupported => "FEATURE_NOT_SUPPORTED",
+        FieldsBadRequest => "FIELDS_BAD_REQUEST",
+        SearchBadRequest => "SEARCH_BAD_REQUEST",
+        DatabaseError => "DATABASE_ERROR",
+        DatabaseTimeout => "DATABASE_TIMEOUT",
+        DatabaseUnavailable => "DATABASE_UNAVAILABLE",
+        DatabaseQueryError => "DATABASE_QUERY_ERROR",
+        SearchFilterToSqlConversionError => "SEARCH_FILTER_TO_SQL_CONVERSION_ERROR",
+        JudgeConversationFormatError => "JUDGE_CONVERSATION_FORMAT_ERROR",
+        JudgeMistralApiError => "JUDGE_MISTRAL_API_ERROR",
+        JudgeMistralApiTimeout => "JUDGE_MISTRAL_API_TIMEOUT",
+        JudgeNameAlreadyExists => "JUDGE_NAME_ALREADY_EXISTS",
+        JudgeNotFound => "JUDGE_NOT_FOUND",
+        JudgeDidNotChange => "JUDGE_DID_NOT_CHANGE",
+        JudgeWritesFrozen => "JUDGE_WRITES_FROZEN",
+        DatasetNotFound => "DATASET_NOT_FOUND",
+        DatasetTaskNotFound => "DATASET_TASK_NOT_FOUND",
+        DatasetRecordNotFound => "DATASET_RECORD_NOT_FOUND",
+        DatasetRecordIdConflict => "DATASET_RECORD_ID_CONFLICT",
+        DatasetRecordFormatError => "DATASET_RECORD_FORMAT_ERROR",
+        AgentNotFound => "AGENT_NOT_FOUND",
+        AgentMistralApiError => "AGENT_MISTRAL_API_ERROR",
+        EvaluationNotFound => "EVALUATION_NOT_FOUND",
+        EvaluationCurrentlyRunning => "EVALUATION_CURRENTLY_RUNNING",
+        EvaluationRecordNotFound => "EVALUATION_RECORD_NOT_FOUND",
+        EvaluationRunNotFound => "EVALUATION_RUN_NOT_FOUND",
+        EvaluationRunTransitionIsInvalid => "EVALUATION_RUN_TRANSITION_IS_INVALID",
+        EvaluationRunTransitionIsRunningAlready => "EVALUATION_RUN_TRANSITION_IS_RUNNING_ALREADY",
+        EvaluationRunTransitionError => "EVALUATION_RUN_TRANSITION_ERROR",
+        EvaluationRunOutputRecordConflict => "EVALUATION_RUN_OUTPUT_RECORD_CONFLICT",
+        EvaluationRunInputRecordConflict => "EVALUATION_RUN_INPUT_RECORD_CONFLICT",
+        TemplateError => "TEMPLATE_ERROR",
+        TemplateSyntaxError => "TEMPLATE_SYNTAX_ERROR",
+        ProjectNotFound => "PROJECT_NOT_FOUND",
+        ProjectNameAlreadyExists => "PROJECT_NAME_ALREADY_EXISTS",
+        PipelineConfigNotFound => "PIPELINE_CONFIG_NOT_FOUND",
+        PipelineConfigAlreadyExists => "PIPELINE_CONFIG_ALREADY_EXISTS",
+        DestinationNotFound => "DESTINATION_NOT_FOUND",
+        DestinationAlreadyExists => "DESTINATION_ALREADY_EXISTS",
+        WorkspaceNotFound => "WORKSPACE_NOT_FOUND",
+        PipelineNotFound => "PIPELINE_NOT_FOUND",
+        PipelineAlreadyExists => "PIPELINE_ALREADY_EXISTS",
+        ScorerNotFound => "SCORER_NOT_FOUND",
+        ScorerAlreadyExists => "SCORER_ALREADY_EXISTS",
+        ScorerInUse => "SCORER_IN_USE",
+        ScorerConfigKindMismatch => "SCORER_CONFIG_KIND_MISMATCH",
+        ScorerTemplateNotFound => "SCORER_TEMPLATE_NOT_FOUND",
+        EvaluationNameAlreadyExists => "EVALUATION_NAME_ALREADY_EXISTS",
+        EvaluationRunNotInEvaluation => "EVALUATION_RUN_NOT_IN_EVALUATION",
+        ComparisonWorkLimitExceeded => "COMPARISON_WORK_LIMIT_EXCEEDED",
+        ComparisonRunsChanged => "COMPARISON_RUNS_CHANGED",
+        OptimizationNotFound => "OPTIMIZATION_NOT_FOUND",
+        OptimizationTrialKeyAlreadyExists => "OPTIMIZATION_TRIAL_KEY_ALREADY_EXISTS",
+        OptimizationTrialObservationAlreadyExists => "OPTIMIZATION_TRIAL_OBSERVATION_ALREADY_EXISTS",
+        TracesFilterQueryParseError => "TRACES_FILTER_QUERY_PARSE_ERROR",
+        TraceNotFound => "TRACE_NOT_FOUND",
+        SpanNotFound => "SPAN_NOT_FOUND",
+        OcsfNotEnabled => "OCSF_NOT_ENABLED",
+    }
 }
 
 /// The response headers as `(lowercased name, lossy value)` pairs, duplicates
