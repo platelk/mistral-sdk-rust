@@ -78,8 +78,9 @@ pub use auth::{
 };
 pub use client::{Client, ClientBuilder, WallClock};
 pub use common::{
-    ApiKey, HttpValidationErrorCode, Idempotency, LocPart, MultipartSpec, RawBody, RawRequest,
-    RawResponse, RequestOptions, RetryPolicy, StreamOptions, Usage, ValidationDetail,
+    ApiKey, HttpValidationErrorCode, Idempotency, LocPart, MultipartSpec, ObservabilityErrorCode,
+    RawBody, RawRequest, RawResponse, RequestOptions, RetryPolicy, StreamOptions, Usage,
+    ValidationDetail,
 };
 pub use error::Error;
 pub use nullable::Nullable;

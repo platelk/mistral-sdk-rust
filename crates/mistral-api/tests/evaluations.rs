@@ -39,6 +39,10 @@ fn client(base: &str) -> Client {
 }
 
 #[tokio::test]
+#[allow(
+    deprecated,
+    reason = "exercises compare_runs, deprecated but kept for backward compat (plan seq 90260)"
+)]
 async fn all_seventeen_endpoints_decode_and_send_the_right_wire() {
     let stub = StubServer::start(vec![
         // 1. create_pipeline
@@ -378,6 +382,10 @@ async fn all_seventeen_endpoints_decode_and_send_the_right_wire() {
 }
 
 #[tokio::test]
+#[allow(
+    deprecated,
+    reason = "exercises compare_runs, deprecated but kept for backward compat (plan seq 90260)"
+)]
 async fn invalid_ids_are_rejected_before_any_request() {
     let stub = StubServer::start(vec![]).await;
     let client = client(&stub.base_url());
@@ -437,6 +445,10 @@ async fn invalid_ids_are_rejected_before_any_request() {
 }
 
 #[tokio::test]
+#[allow(
+    deprecated,
+    reason = "exercises compare_runs, deprecated but kept for backward compat (plan seq 90260)"
+)]
 async fn extra_keys_naming_typed_fields_are_rejected() {
     let stub = StubServer::start(vec![]).await;
     let client = client(&stub.base_url());
