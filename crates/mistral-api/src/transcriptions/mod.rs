@@ -127,6 +127,9 @@ pub struct TranscriptionRequest {
     pub file_id: Nullable<String>,
     /// The language of the audio, e.g. `"en"`.
     pub language: Nullable<String>,
+    /// BCP 47 language tags of the candidate languages when the audio is
+    /// known to be in one of them; exclusive with `language`.
+    pub languages: Nullable<Vec<String>>,
     /// The sampling temperature; a non-finite value is
     /// `Error::InvalidConfig { field: "temperature" }` before any request.
     pub temperature: Nullable<f64>,
@@ -170,6 +173,11 @@ fn build_spec(req: &TranscriptionRequest, stream: bool) -> Result<MultipartSpec,
     }
     if let Nullable::Value(value) = &req.language {
         fields.push(("language".to_owned(), value.clone()));
+    }
+    if let Nullable::Value(values) = &req.languages {
+        for language in values {
+            fields.push(("languages".to_owned(), language.clone()));
+        }
     }
     if let Nullable::Value(value) = &req.temperature {
         fields.push(("temperature".to_owned(), value.to_string()));
