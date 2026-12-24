@@ -1,11 +1,12 @@
 //! W10-2 slice 2 (misc cluster) contract tests — service accounts
 //! `role_ids` on update + `kind` (`ServiceAccountKind` incl. `app`) on the
 //! model and the list filter, prompts list `search`, billing
-//! merged/included/windows, models base-card response fields, and the
+//! merged/included/windows, models base-card response fields, the
 //! connectors enums (`AuthenticationType.linear_app`,
 //! `AuthenticationConfiguration.scopes_outdated`, `ConnectorErrorCode`),
-//! per the Option A ruling (plan note seq 90255 / slice plan seq 90260) vs
-//! upstream `b53a00c8`.
+//! and the 422 error-body fields `message`/`object`/`param`/`type`
+//! (`Error::validation_*`), per the Option A ruling (plan note seq 90255 /
+//! slice plan seq 90260) vs upstream `b53a00c8`.
 //!
 //! Deterministic: zero backoff base, no sleeps, no network beyond the
 //! loopback stub.
@@ -485,7 +486,10 @@ fn connector_error_code_wire_round_trips() {
             ConnectorErrorCode::ConnectorsCountLimitReached,
             "connectors_count_limit_reached",
         ),
-        (ConnectorErrorCode::CredentialsRejected, "credentials_rejected"),
+        (
+            ConnectorErrorCode::CredentialsRejected,
+            "credentials_rejected",
+        ),
         (
             ConnectorErrorCode::OauthClientRegistrationFailed,
             "oauth_client_registration_failed",
@@ -582,4 +586,54 @@ async fn connector_error_code_decodes_from_api_error_body() {
 
     // Non-Api errors never yield a connector code.
     assert_eq!(Error::MissingApiKey.connector_code(), None);
+}
+
+/// Error body: the 422 validation body's top-level `message`, `object`,
+/// `param` and `type` decode through the `validation_*` accessors
+/// (upstream `HTTPValidationErrorData`; `detail` is the variant field and
+/// `code` was W10-1's `validation_code()`).
+#[test]
+fn validation_body_message_object_param_type_decode() {
+    let err = Error::Validation {
+        detail: Vec::new(),
+        body: "{\"detail\": [], \"message\": \"bad input\", \"object\": \"error\", \"param\": \"model\", \"type\": \"invalid_request_error\"}".to_owned(),
+    };
+    assert_eq!(err.validation_message().as_deref(), Some("bad input"));
+    assert_eq!(err.validation_object().as_deref(), Some("error"));
+    assert_eq!(err.validation_param().as_deref(), Some("model"));
+    assert_eq!(
+        err.validation_type().as_deref(),
+        Some("invalid_request_error")
+    );
+
+    // Absent and explicit-null fields decode to None (upstream defaults an
+    // absent `message` to "" and treats `param` as OptionalNullable; the
+    // accessors report None for both absent and null).
+    let err = Error::Validation {
+        detail: Vec::new(),
+        body: "{\"detail\": [], \"param\": null}".to_owned(),
+    };
+    assert_eq!(err.validation_message(), None);
+    assert_eq!(err.validation_object(), None);
+    assert_eq!(err.validation_param(), None);
+    assert_eq!(err.validation_type(), None);
+
+    // Non-Validation errors, non-string fields and unparseable bodies
+    // give None.
+    let err = Error::Api {
+        status: 400,
+        body: "{\"message\": \"x\"}".to_owned(),
+    };
+    assert_eq!(err.validation_message(), None);
+    assert_eq!(Error::MissingApiKey.validation_type(), None);
+    let err = Error::Validation {
+        detail: Vec::new(),
+        body: "{\"detail\": [], \"message\": 42}".to_owned(),
+    };
+    assert_eq!(err.validation_message(), None);
+    let err = Error::Validation {
+        detail: Vec::new(),
+        body: "not json".to_owned(),
+    };
+    assert_eq!(err.validation_object(), None);
 }

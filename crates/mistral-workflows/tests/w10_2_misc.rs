@@ -132,8 +132,7 @@ fn execution_log_stream_error_frame_decodes() {
     let log: ExecutionLogStreamData =
         serde_json::from_value(json!({"body": "hi", "severity_text": "INFO"})).unwrap();
     assert!(matches!(log, ExecutionLogStreamData::Log(_)));
-    let unknown: ExecutionLogStreamData =
-        serde_json::from_value(json!({"raw": 1})).unwrap();
+    let unknown: ExecutionLogStreamData = serde_json::from_value(json!({"raw": 1})).unwrap();
     assert!(matches!(unknown, ExecutionLogStreamData::Unknown(_)));
 }
 
