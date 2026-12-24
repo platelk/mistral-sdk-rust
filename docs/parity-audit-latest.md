@@ -1,7 +1,7 @@
 # Automated parity audit — client-python vs mistral-sdk-rust
 
 - Python SDK: `mistralai/client-python` @ `b53a00c8` (`src/mistralai/client` + `src/mistralai/extra`)
-- Rust SDK: `mistral-sdk-rust` @ `fdbf0c7` (`crates/*/src`)
+- Rust SDK: `mistral-sdk-rust` @ `165596b` (`crates/*/src`)
 - Python routes: **294** (client + extra), Rust routes: **351**
 - Missing in Rust (`client/`): **0**, method mismatches: **0**, extra in Rust: 49, query-param drift: 173, unresolved Rust call sites: 0
 - `extra/` backlog (W3-2..W3-5 scope, not gated): 0 routes
@@ -134,7 +134,7 @@ None.
 | GET | /v1/workflows/schedules | client | ['next_page_token', 'page_size', 'search', 'status', 'user_id', 'workflow_name'] | [] | ['src/mistralai/client/schedules.py::get_schedules'] |
 | GET | /v1/workflows/{}/metrics | client | ['end_time', 'start_time'] | [] | ['src/mistralai/client/metrics.py::get_workflow_metrics'] |
 | GET | /v2/audio/voices | client | ['page_token', 'query'] | [] | ['src/mistralai/client/voices.py::search'] |
-| GET | /v2/prompts | client | ['fields', 'page_size', 'page_token', 'search', 'sort_direction_query_parameter', 'sort_direction_query_parameter1', 'sort_field'] | ['pageSize', 'sort.direction', 'sort.field', 'sort_direction'] | ['src/mistralai/client/beta_prompts.py::list'] |
+| GET | /v2/prompts | client | ['fields', 'page_size', 'page_token', 'sort_direction_query_parameter', 'sort_direction_query_parameter1', 'sort_field'] | ['pageSize', 'sort.direction', 'sort.field', 'sort_direction'] | ['src/mistralai/client/beta_prompts.py::list'] |
 | GET | /v2/prompts/{} | client | ['fields'] | [] | ['src/mistralai/client/beta_prompts.py::get'] |
 | GET | /v2/prompts/{}/versions/{} | client | ['fields'] | [] | ['src/mistralai/client/beta_prompts.py::get_version'] |
 | GET | /v2/skills | client | ['fields', 'page_size', 'page_token', 'sort_direction_query_parameter', 'sort_direction_query_parameter1', 'sort_field'] | ['pageSize', 'sort.direction', 'sort.field', 'sort_direction'] | ['src/mistralai/client/skills.py::list'] |
