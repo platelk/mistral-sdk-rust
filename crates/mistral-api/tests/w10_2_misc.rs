@@ -9,6 +9,7 @@
 #![allow(
     clippy::similar_names,
     clippy::needless_pass_by_value,
+    clippy::too_many_lines,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -266,4 +267,132 @@ async fn billing_budget_decodes_merged_included_and_windows() {
     let reqs = stub.requests();
     assert_eq!(reqs[0].method, "GET");
     assert_eq!(reqs[0].path, "/v1/billing/budget");
+}
+
+/// Models resp fields: `BaseModelCard` gains `max_images`,
+/// `reasoning_efforts`, `internal`, `billing_model_name`,
+/// `audio_transcription_capabilities`, `audio_speech_capabilities`,
+/// `released_at`, and `ModelCapabilities` gains `embedding`,
+/// `audio_transcription`, `audio_transcription_realtime`, `audio_speech`,
+/// `unified_resources`, per upstream `b53a00c8` (`basemodelcard.py`,
+/// `modelcapabilities.py`, `audiotranscriptioncapabilities.py`,
+/// `audiospeechcapabilities.py`).
+#[tokio::test]
+async fn models_base_card_decodes_new_response_fields() {
+    let stub = StubServer::start(vec![Reply::json(
+        200,
+        json!({
+            "id": "m1",
+            "object": "model",
+            "type": "base",
+            "created": 1_700_000_000,
+            "owned_by": "mistral",
+            "name": "m1",
+            "max_context_length": 128_000,
+            "max_images": null,
+            "reasoning_efforts": ["low", "high"],
+            "aliases": ["m1-alias"],
+            "internal": true,
+            "billing_model_name": null,
+            "released_at": "2026-01-15",
+            "capabilities": {
+                "completion_chat": true,
+                "embedding": true,
+                "audio_transcription": true,
+                "audio_transcription_realtime": false,
+                "audio_speech": true,
+                "unified_resources": true
+            },
+            "audio_transcription_capabilities": {
+                "modes": ["file", "stream"],
+                "diarization": true,
+                "context_bias": true,
+                "turn_detection": false,
+                "timestamp_granularities": ["word"],
+                "languages": ["en", "fr"],
+                "multi_language": false
+            },
+            "audio_speech_capabilities": {
+                "modes": ["stream"],
+                "instruction": true,
+                "expressiveness": false,
+                "phoneme_hints": true,
+                "response_formats": ["mp3", "wav"]
+            }
+        }),
+    )])
+    .await;
+    let client = test_client(&stub.base_url());
+
+    let card = client
+        .models()
+        .get("m1", &RequestOptions::default())
+        .await
+        .unwrap();
+    let mistral_api::models::ModelCard::Base(base) = card else {
+        panic!("expected a base card, got {card:?}");
+    };
+    assert_eq!(base.max_images, Nullable::Null);
+    assert_eq!(
+        base.reasoning_efforts,
+        Nullable::Value(vec!["low".to_owned(), "high".to_owned()])
+    );
+    assert_eq!(base.internal, Some(true));
+    assert_eq!(base.billing_model_name, Nullable::Null);
+    assert_eq!(base.released_at, Nullable::Value("2026-01-15".to_owned()));
+    let caps = base.capabilities.clone().unwrap();
+    assert_eq!(caps.embedding, Some(true));
+    assert_eq!(caps.audio_transcription, Some(true));
+    assert_eq!(caps.audio_transcription_realtime, Some(false));
+    assert_eq!(caps.audio_speech, Some(true));
+    assert_eq!(caps.unified_resources, Some(true));
+    let Nullable::Value(at) = base.audio_transcription_capabilities.clone() else {
+        panic!(
+            "expected audio_transcription_capabilities, got {:?}",
+            base.audio_transcription_capabilities
+        );
+    };
+    assert_eq!(at.modes, vec!["file".to_owned(), "stream".to_owned()]);
+    assert_eq!(at.diarization, Some(true));
+    assert_eq!(at.context_bias, Some(true));
+    assert_eq!(at.turn_detection, Some(false));
+    assert_eq!(at.timestamp_granularities, vec!["word".to_owned()]);
+    assert_eq!(at.languages, vec!["en".to_owned(), "fr".to_owned()]);
+    assert_eq!(at.multi_language, Some(false));
+    let Nullable::Value(aspeech) = base.audio_speech_capabilities.clone() else {
+        panic!(
+            "expected audio_speech_capabilities, got {:?}",
+            base.audio_speech_capabilities
+        );
+    };
+    assert_eq!(aspeech.modes, vec!["stream".to_owned()]);
+    assert_eq!(aspeech.instruction, Some(true));
+    assert_eq!(aspeech.expressiveness, Some(false));
+    assert_eq!(aspeech.phoneme_hints, Some(true));
+    assert_eq!(
+        aspeech.response_formats,
+        vec!["mp3".to_owned(), "wav".to_owned()]
+    );
+
+    // Round-trip encode keeps the typed fields, explicit nulls included.
+    let round = serde_json::to_value(&base).unwrap();
+    assert_eq!(round["max_images"], serde_json::Value::Null);
+    assert_eq!(round["reasoning_efforts"], json!(["low", "high"]));
+    assert_eq!(round["internal"], json!(true));
+    assert_eq!(round["billing_model_name"], serde_json::Value::Null);
+    assert_eq!(round["released_at"], json!("2026-01-15"));
+    assert_eq!(round["capabilities"]["embedding"], json!(true));
+    assert_eq!(round["capabilities"]["unified_resources"], json!(true));
+    assert_eq!(
+        round["audio_transcription_capabilities"]["languages"],
+        json!(["en", "fr"])
+    );
+    assert_eq!(
+        round["audio_speech_capabilities"]["phoneme_hints"],
+        json!(true)
+    );
+
+    let reqs = stub.requests();
+    assert_eq!(reqs[0].method, "GET");
+    assert_eq!(reqs[0].path, "/v1/models/m1");
 }
