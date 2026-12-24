@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::common::{HttpValidationErrorCode, ValidationDetail};
+use crate::connectors::ConnectorErrorCode;
 
 /// Why a call to the Mistral API failed.
 #[non_exhaustive]
@@ -172,6 +173,72 @@ impl Error {
             code: Option<HttpValidationErrorCode>,
         }
         serde_json::from_str::<CodeBody>(body).ok()?.code
+    }
+
+    /// The top-level `code` of a connector error body
+    /// ([`ConnectorErrorCode`]), when this is an [`Error::Api`] and the body
+    /// — possibly truncated at 512 bytes — still parses as a JSON object
+    /// with a string `code`. `None` for every other error and for a body
+    /// without a parseable `code`.
+    #[must_use]
+    pub fn connector_code(&self) -> Option<ConnectorErrorCode> {
+        let Self::Api { body, .. } = self else {
+            return None;
+        };
+        #[derive(Deserialize)]
+        struct CodeBody {
+            code: Option<ConnectorErrorCode>,
+        }
+        serde_json::from_str::<CodeBody>(body).ok()?.code
+    }
+
+    /// The top-level `message` of a 422 validation error body (upstream
+    /// `HTTPValidationErrorData.message`), when this is an
+    /// [`Error::Validation`] and the body — possibly truncated at 512
+    /// bytes — still parses as a JSON object with a string `message`.
+    /// Upstream defaults an absent `message` to `""`; it decodes to `None`
+    /// here. `None` for every other error and for a body without a
+    /// parseable string `message`.
+    #[must_use]
+    pub fn validation_message(&self) -> Option<String> {
+        self.validation_body_str("message")
+    }
+
+    /// The top-level `object` of a 422 validation error body (upstream
+    /// `HTTPValidationErrorData.object`), on the same terms as
+    /// [`Error::validation_message`].
+    #[must_use]
+    pub fn validation_object(&self) -> Option<String> {
+        self.validation_body_str("object")
+    }
+
+    /// The top-level `param` of a 422 validation error body (upstream
+    /// `HTTPValidationErrorData.param`, `OptionalNullable`): a string
+    /// decodes to `Some`, an absent or explicit `null` `param` to `None`,
+    /// on the same terms as [`Error::validation_message`].
+    #[must_use]
+    pub fn validation_param(&self) -> Option<String> {
+        self.validation_body_str("param")
+    }
+
+    /// The top-level `type` of a 422 validation error body (upstream
+    /// `HTTPValidationErrorData.type`), on the same terms as
+    /// [`Error::validation_message`].
+    #[must_use]
+    pub fn validation_type(&self) -> Option<String> {
+        self.validation_body_str("type")
+    }
+
+    /// The string of one top-level field of a 422 validation error body;
+    /// `None` when this is not an [`Error::Validation`], the body does not
+    /// parse as a JSON object, or the field is absent, `null` or not a
+    /// string.
+    fn validation_body_str(&self, field: &str) -> Option<String> {
+        let Self::Validation { body, .. } = self else {
+            return None;
+        };
+        let value: serde_json::Value = serde_json::from_str(body).ok()?;
+        value.get(field)?.as_str().map(str::to_owned)
     }
 }
 

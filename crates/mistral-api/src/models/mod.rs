@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::common::{Idempotency, RawBody};
 use crate::files::encode_id;
-use crate::{Client, Error, RawRequest, RequestOptions};
+use crate::{Client, Error, Nullable, RawRequest, RequestOptions};
 
 /// The endpoint path of the models API.
 const PATH: &str = "/v1/models";
@@ -263,6 +263,10 @@ pub struct ModelList {
 /// [`ModelCard::Unknown`] holding the whole object, re-serialised unchanged.
 /// Decoding never fails.
 #[derive(Clone, Debug, PartialEq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "the union's variants are inherently differently sized cards; boxing would change the public API"
+)]
 pub enum ModelCard {
     /// A base model card (`"type": "base"`).
     Base(BaseModelCard),
@@ -381,6 +385,15 @@ pub struct BaseModelCard {
     /// The maximum context length, in tokens.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_context_length: Option<u64>,
+    /// The most images one request may hold; null when the model takes no
+    /// images or its limit is unknown.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub max_images: Nullable<u64>,
+    /// The API-level `reasoning_effort` values this model accepts, ordered
+    /// from lowest to highest; null when not applicable or unknown, empty
+    /// when the model reasons without accepting `reasoning_effort`.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub reasoning_efforts: Nullable<Vec<String>>,
     /// The model's aliases.
     #[serde(default, deserialize_with = "null_to_default")]
     pub aliases: Vec<String>,
@@ -393,6 +406,21 @@ pub struct BaseModelCard {
     /// The default sampling temperature.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_model_temperature: Option<f64>,
+    /// Whether the model is internal (not listed publicly).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub internal: Option<bool>,
+    /// The name of the model used for billing.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub billing_model_name: Nullable<String>,
+    /// The model's audio transcription capabilities.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub audio_transcription_capabilities: Nullable<AudioTranscriptionCapabilities>,
+    /// The model's audio speech capabilities.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub audio_speech_capabilities: Nullable<AudioSpeechCapabilities>,
+    /// The model's release date (ISO 8601 date).
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub released_at: Nullable<String>,
     /// Every other field of the card.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -480,12 +508,81 @@ pub struct ModelCapabilities {
     /// Whether the model supports moderation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moderation: Option<bool>,
+    /// Whether the model supports embeddings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub embedding: Option<bool>,
     /// Whether the model supports audio.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio: Option<bool>,
+    /// Whether the model supports audio transcription.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_transcription: Option<bool>,
+    /// Whether the model supports realtime audio transcription.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_transcription_realtime: Option<bool>,
+    /// Whether the model supports audio speech.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_speech: Option<bool>,
+    /// Whether the model uses unified resources.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unified_resources: Option<bool>,
     /// Whether the model supports reasoning.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<bool>,
+    /// Every other capability field.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The audio transcription capabilities of a base model card
+/// (`AudioTranscriptionCapabilities`), decoded leniently.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AudioTranscriptionCapabilities {
+    /// The transcription modes (for example `file`, `stream`).
+    #[serde(default, deserialize_with = "null_to_default")]
+    pub modes: Vec<String>,
+    /// Whether the model supports speaker diarization.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diarization: Option<bool>,
+    /// Whether the model supports context biasing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_bias: Option<bool>,
+    /// Whether the model supports turn detection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_detection: Option<bool>,
+    /// The timestamp granularities the model can emit.
+    #[serde(default, deserialize_with = "null_to_default")]
+    pub timestamp_granularities: Vec<String>,
+    /// The languages the model transcribes.
+    #[serde(default, deserialize_with = "null_to_default")]
+    pub languages: Vec<String>,
+    /// Whether the model transcribes multiple languages in one request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub multi_language: Option<bool>,
+    /// Every other capability field.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The audio speech capabilities of a base model card
+/// (`AudioSpeechCapabilities`), decoded leniently.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AudioSpeechCapabilities {
+    /// The speech modes (for example `stream`).
+    #[serde(default, deserialize_with = "null_to_default")]
+    pub modes: Vec<String>,
+    /// Whether the model follows spoken instructions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instruction: Option<bool>,
+    /// Whether the model supports expressiveness controls.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expressiveness: Option<bool>,
+    /// Whether the model accepts phoneme hints.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phoneme_hints: Option<bool>,
+    /// The audio response formats the model can emit.
+    #[serde(default, deserialize_with = "null_to_default")]
+    pub response_formats: Vec<String>,
     /// Every other capability field.
     #[serde(flatten)]
     pub extra: Map<String, Value>,

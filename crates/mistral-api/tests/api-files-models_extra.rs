@@ -326,6 +326,7 @@ fn known_cards_keep_their_tag_and_unmodelled_fields_land_in_extra() {
         "id": "m",
         "deprecation": null,
         "internal": true,
+        "x_future": true,
         "aliases": null
     });
     let parsed: ModelCard = serde_json::from_value(card).unwrap();
@@ -334,11 +335,15 @@ fn known_cards_keep_their_tag_and_unmodelled_fields_land_in_extra() {
     };
     assert!(base.deprecation.is_none());
     assert!(base.aliases.is_empty());
-    assert_eq!(base.extra["internal"], json!(true));
+    // `internal` is a typed field since W10-2; only genuinely unmodelled
+    // keys land in `extra`.
+    assert_eq!(base.internal, Some(true));
+    assert_eq!(base.extra["x_future"], json!(true));
     let out = serde_json::to_value(&parsed).unwrap();
     assert_eq!(out["type"], json!("base"));
     assert_eq!(out["id"], json!("m"));
     assert_eq!(out["internal"], json!(true));
+    assert_eq!(out["x_future"], json!(true));
     let again: ModelCard = serde_json::from_value(out).unwrap();
     assert_eq!(again, parsed);
 

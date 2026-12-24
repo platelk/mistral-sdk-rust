@@ -69,6 +69,7 @@ async fn crud_roles_and_assignable_roles_send_the_right_wire() {
         workspace_id: Nullable::Value("w1".to_owned()),
         include_deleted: Some(true),
         q: Nullable::Null,
+        kind: Nullable::Absent,
         order: Some(SortOrder::Desc),
         offset: Some(0),
         limit: Some(20),
@@ -124,6 +125,7 @@ async fn crud_roles_and_assignable_roles_send_the_right_wire() {
 
     let update_req = UpdateServiceAccountRequest {
         description: Nullable::Value("d2".to_owned()),
+        role_ids: Nullable::Absent,
         extra: Map::new(),
     };
     let updated = sa.update("sa1", &update_req, &opts).await.unwrap();

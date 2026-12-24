@@ -201,6 +201,9 @@ pub struct ListPromptsQuery {
     pub page_token: Nullable<String>,
     /// Filter by alias.
     pub alias: Option<String>,
+    /// Case-insensitive substring match against the prompt name, title,
+    /// description and content; blank values do not filter (`search`).
+    pub search: Option<String>,
     /// Projection over each listed prompt, sent as repeated `fields` params.
     pub fields: Option<Vec<String>>,
     /// The sort field (`sort.field`); defaults to `created_at`.
@@ -553,6 +556,9 @@ impl Prompts<'_> {
         request = nullable_query(request, "pageToken", &query.page_token);
         if let Some(alias) = &query.alias {
             request = request.query("alias", alias.clone());
+        }
+        if let Some(search) = &query.search {
+            request = request.query("search", search.clone());
         }
         if let Some(fields) = &query.fields {
             request = repeated_query(request, "fields", fields);

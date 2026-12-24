@@ -527,3 +527,20 @@ pub struct RunHistoryStreamFrame {
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
+
+impl RunHistoryStreamFrame {
+    /// The stream error of an `error` frame (upstream `StreamError`:
+    /// `{"error": …, "reason": …}` carried in `data`), when `data` is an
+    /// object with both a non-null `error` and `reason`. `None` for
+    /// history-event and `done` payloads.
+    #[must_use]
+    pub fn stream_error(&self) -> Option<WorkflowStreamError> {
+        let value = self.data.as_ref()?;
+        let has = |key: &str| value.get(key).is_some_and(|v| !v.is_null());
+        if has("error") && has("reason") {
+            serde_json::from_value::<WorkflowStreamError>(value.clone()).ok()
+        } else {
+            None
+        }
+    }
+}

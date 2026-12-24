@@ -39,6 +39,10 @@ pub struct BudgetDetail {
     /// The initial budget amount.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub initial_budget: Option<f64>,
+    /// Whether the plan includes the budget (its month's amount is more
+    /// than 0).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub included: Option<bool>,
     /// The reset time (ISO 8601).
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub reset_at: Nullable<String>,
@@ -48,7 +52,44 @@ pub struct BudgetDetail {
     /// Whether pay-as-you-go is enabled for this budget.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payg_enabled: Option<bool>,
+    /// The budget's windows: its billing period (`month`), then, on the
+    /// Vibe budget for a user whose plan applies them, their own windows
+    /// inside it (`week`, `5h`). When the response is `merged`, both
+    /// budgets list the merged budget's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub windows: Option<Vec<BudgetWindow>>,
     /// Every other field of the budget entry.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// One window of a budget (`BudgetWindow`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BudgetWindow {
+    /// The window name: `month`, `member_month`, or a window inside the
+    /// month such as `week` or `5h`; names not listed here may come later.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Whose usage the window counts: `customer`, `member` or `user`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub counts_for: Option<String>,
+    /// What the budget pays at most in the window, in the budget currency.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub amount: Nullable<f64>,
+    /// What the budget has paid in the window, in the budget currency.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub used: Nullable<f64>,
+    /// Percentage of the window's amount used (0-100).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage_percentage: Option<f64>,
+    /// Whether the plan includes an amount in the window (more than 0).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub included: Option<bool>,
+    /// When the window resets (ISO 8601); null for a user's window that
+    /// starts with their next request.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub resets_at: Nullable<String>,
+    /// Every other field of the window.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -62,6 +103,10 @@ pub struct Budget {
     /// The API budget.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub api_budget: Option<BudgetDetail>,
+    /// Whether API and Vibe usage draw one budget in this billing period;
+    /// when true both budgets report that one budget, windows included.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merged: Option<bool>,
     /// Every other field of the response.
     #[serde(flatten)]
     pub extra: Map<String, Value>,

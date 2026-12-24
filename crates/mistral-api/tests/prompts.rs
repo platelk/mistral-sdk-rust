@@ -80,6 +80,7 @@ async fn all_nine_endpoints_send_the_right_wire() {
         page_size: Some(10),
         page_token: Nullable::Value("tok1".to_owned()),
         alias: Some("latest".to_owned()),
+        search: None,
         fields: Some(vec!["name".to_owned(), "title".to_owned()]),
         sort_field: Some(ListSortField::Title),
         sort_direction: Some(ListSortDirection::Asc),
