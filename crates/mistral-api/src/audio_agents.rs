@@ -226,8 +226,49 @@ pub struct AudioAgentListPage {
     pub extra: Map<String, Value>,
 }
 
+/// Contact metadata recorded when Amazon Connect starts a session
+/// (`AmazonConnectContact`). Decoding is lenient: every field is optional
+/// and unmodelled keys are kept in `extra` and re-serialised unchanged.
+/// Upstream requires `context_id`; like every response field of this crate
+/// it stays optional here.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AmazonConnectContact {
+    /// Amazon Connect session context ID (required upstream).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_id: Option<String>,
+    /// The wire type (`amazon_connect`).
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub event_type: Option<String>,
+    /// The Amazon Connect instance ARN.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub instance_arn: Nullable<String>,
+    /// The Amazon Connect instance ID.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub instance_id: Nullable<String>,
+    /// The contact ARN.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub contact_arn: Nullable<String>,
+    /// The contact ID.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub contact_id: Nullable<String>,
+    /// The channel.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub channel: Nullable<String>,
+    /// Deprecated upstream: no longer recorded, always null.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub caller_number: Nullable<String>,
+    /// Deprecated upstream: no longer recorded, always null.
+    #[serde(default, skip_serializing_if = "Nullable::is_absent")]
+    pub called_number: Nullable<String>,
+    /// Every other field of the contact.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 /// One audio-agent session summary (`AudioAgentSessionSummary`); the
-/// telephony bridge metadata is passthrough JSON.
+/// telephony bridge metadata is passthrough JSON, decoded on demand as a
+/// typed [`AmazonConnectContact`] via
+/// [`AudioAgentSessionSummary::amazon_connect_contact`].
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AudioAgentSessionSummary {
     /// The session id.
@@ -251,6 +292,22 @@ pub struct AudioAgentSessionSummary {
     /// Every other field of the session.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+impl AudioAgentSessionSummary {
+    /// The bridge metadata decoded as a typed [`AmazonConnectContact`]
+    /// (upstream types `bridge_metadata` as
+    /// `OptionalNullable[AmazonConnectContact]`), or `None` when the field is
+    /// absent, null, or not a JSON object. The raw passthrough JSON stays
+    /// available in [`AudioAgentSessionSummary::bridge_metadata`]; unmodelled
+    /// contact keys are kept in [`AmazonConnectContact::extra`].
+    #[must_use]
+    pub fn amazon_connect_contact(&self) -> Option<AmazonConnectContact> {
+        match &self.bridge_metadata {
+            Nullable::Value(value) => serde_json::from_value(value.clone()).ok(),
+            Nullable::Absent | Nullable::Null => None,
+        }
+    }
 }
 
 /// The response of `GET .../sessions` (`AudioAgentSessionListPage`).
