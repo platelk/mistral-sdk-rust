@@ -67,9 +67,9 @@ fn encode_segment(segment: &str, field: &'static str) -> Result<String, Error> {
 }
 
 /// Appends the `Nullable` query pair when it carries a value.
-fn nullable_query(request: RawRequest, key: &str, value: &Nullable<String>) -> RawRequest {
+fn nullable_query<T: ToString>(request: RawRequest, key: &str, value: &Nullable<T>) -> RawRequest {
     match value {
-        Nullable::Value(value) => request.query(key, value),
+        Nullable::Value(value) => request.query(key, value.to_string()),
         Nullable::Absent | Nullable::Null => request,
     }
 }
@@ -218,6 +218,18 @@ pub struct ListDocuments {
     pub sort_by: Option<String>,
     /// The sort order.
     pub sort_order: Option<String>,
+}
+
+/// The query of `GET
+/// /v1/libraries/{library_id}/documents/{document_id}/text_content`
+/// (`LibrariesDocumentsGetTextContentV1Request`): the page window of the
+/// extracted text, additive since wave 10 (plan seq 94889).
+#[derive(Clone, Debug, Default)]
+pub struct GetTextContentQuery {
+    /// The first page of the extracted text to return.
+    pub page_start: Nullable<i64>,
+    /// The last page of the extracted text to return.
+    pub page_end: Nullable<i64>,
 }
 
 /// The multipart body of `POST /v1/libraries/{library_id}/documents`
@@ -562,8 +574,34 @@ impl Documents<'_> {
         document_id: &str,
         opts: &RequestOptions,
     ) -> Result<DocumentTextContent, Error> {
+        self.text_content_with(
+            library_id,
+            document_id,
+            &GetTextContentQuery::default(),
+            opts,
+        )
+        .await
+    }
+
+    /// Gets the extracted text of one document (`GET
+    /// /v1/libraries/{library_id}/documents/{document_id}/text_content`)
+    /// with the `page_start`/`page_end` query window of `query`.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Documents::text_content`].
+    pub async fn text_content_with(
+        &self,
+        library_id: &str,
+        document_id: &str,
+        query: &GetTextContentQuery,
+        opts: &RequestOptions,
+    ) -> Result<DocumentTextContent, Error> {
         let path = format!("{}/text_content", Self::doc_path(library_id, document_id)?);
-        let response = self.client.send(RawRequest::get(path), opts).await?;
+        let mut request = RawRequest::get(path);
+        request = nullable_query(request, "page_start", &query.page_start);
+        request = nullable_query(request, "page_end", &query.page_end);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
