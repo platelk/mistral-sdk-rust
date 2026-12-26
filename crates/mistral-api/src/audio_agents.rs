@@ -211,6 +211,39 @@ pub struct AudioAgentResponse {
     pub extra: Map<String, Value>,
 }
 
+impl AudioAgentResponse {
+    /// The passthrough `configuration.stt` decoded as a typed
+    /// [`AudioSttConfig`](crate::audio_config::AudioSttConfig), or `None`
+    /// when the configuration is absent, null, not an object, lacks `stt`,
+    /// or the subtree fails to decode. The raw passthrough JSON stays
+    /// available in [`AudioAgentResponse::configuration`]; unmodelled keys
+    /// are kept in the decoded model's `extra`.
+    #[must_use]
+    pub fn stt_config(&self) -> Option<crate::audio_config::AudioSttConfig> {
+        crate::audio_config::decode_configuration_field(&self.configuration, "stt")
+    }
+
+    /// The passthrough `configuration.turn` decoded as a typed
+    /// [`AudioTurnConfig`](crate::audio_config::AudioTurnConfig), or `None`
+    /// under the same conditions as [`AudioAgentResponse::stt_config`].
+    #[must_use]
+    pub fn turn_config(&self) -> Option<crate::audio_config::AudioTurnConfig> {
+        crate::audio_config::decode_configuration_field(&self.configuration, "turn")
+    }
+
+    /// The passthrough `configuration.tools` decoded as the typed
+    /// response-side tool union
+    /// [`AudioAgentConfigurationResponseConfigTool`](crate::audio_config::AudioAgentConfigurationResponseConfigTool),
+    /// or `None` under the same conditions as
+    /// [`AudioAgentResponse::stt_config`].
+    #[must_use]
+    pub fn tools(
+        &self,
+    ) -> Option<Vec<crate::audio_config::AudioAgentConfigurationResponseConfigTool>> {
+        crate::audio_config::decode_configuration_field(&self.configuration, "tools")
+    }
+}
+
 /// The response of `GET /v1/audio/agents` and `GET .../versions`
 /// (`AudioAgentListPage`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

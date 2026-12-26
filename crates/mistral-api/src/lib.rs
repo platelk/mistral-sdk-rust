@@ -32,6 +32,7 @@ mod retry;
 mod stream;
 
 pub mod audio_agents;
+pub mod audio_config;
 pub mod audio_sessions;
 pub mod auth;
 pub mod batch;

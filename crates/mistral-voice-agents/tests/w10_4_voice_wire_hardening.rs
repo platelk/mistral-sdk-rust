@@ -322,9 +322,10 @@ fn connector_authorization_tag_pins() {
     );
 }
 
-/// Tag-wire pins for the internally tagged union `ToolFiller`
-/// (`tools.rs:188`, `tag = "type"`, `rename_all = "snake_case"`): each tag wire decodes to its variant and
-/// serializes back under the same tag.
+/// Tag-wire pins for the open union `ToolFiller` (`tools.rs`, manual
+/// `Serialize`/`Deserialize` over the `type` tag since w10-6, answer
+/// `answer:w10-6-voice-agent-timeout-tree` seq 94214): each known tag wire
+/// decodes to its variant and serializes back under the same tag.
 /// Wire-literal set cross-checked against upstream `hanguptool.py`
 /// (`_HANG_UP_TOOL_FILLER_VARIANTS`) @ `b53a00c8` — exact literal-set match,
 /// verified 2026-12-26 (re-verify on any upstream sync).
@@ -349,12 +350,15 @@ fn tool_filler_tag_pins() {
     );
     let v = serde_json::to_value(&parsed).unwrap();
     assert_eq!(v["type"], "generated");
-    // Closed set: an unmodelled tag is rejected.
+    // Open union since w10-6 (seq 94214): an unmodelled tag decodes to
+    // `Unknown` with the raw payload preserved and re-serialised unchanged.
+    let raw = serde_json::json!({"type": "__w10_4_voice_probe__", "kept": {"nested": [1, 2]}});
+    let parsed: ToolFiller = serde_json::from_value(raw.clone()).unwrap();
     assert!(
-        serde_json::from_value::<ToolFiller>(serde_json::json!({"type": "__w10_4_voice_probe__"}))
-            .is_err(),
-        "closed union must reject an unmodelled tag"
+        matches!(&parsed, ToolFiller::Unknown(_)),
+        "open union must decode an unmodelled tag to Unknown"
     );
+    assert_eq!(serde_json::to_value(&parsed).unwrap(), raw);
 }
 
 /// Tag-wire pins for the open union `Destination` (`tools.rs:252`, manual
