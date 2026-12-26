@@ -228,6 +228,12 @@ async fn all_seventeen_endpoints_decode_and_send_the_right_wire() {
         "/v1/observability/evaluations_v2/eval"
     );
 
+    // PIN (plan seq 94889, Option A): transport difference vs client-python.
+    // Upstream sends page_size/page as QUERY params (FieldMetadata(query=...))
+    // with the filter input as the JSON body; this SDK sends them INSIDE the
+    // JSON body and leaves the query string empty. The assertions below pin
+    // the current Rust behavior so a live check can settle which is correct;
+    // do not change this without a ruling.
     // 10. search_runs
     let search = RunSearchRequest {
         page_size: Some(10),
