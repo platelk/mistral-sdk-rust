@@ -18,7 +18,8 @@
 use std::time::Duration;
 
 use mistral_api::documents::{
-    Document, DocumentUpload, ListDocuments, ProcessStatus, UpdateDocumentRequest,
+    Document, DocumentUpload, GetTextContentQuery, ListDocuments, ProcessStatus,
+    UpdateDocumentRequest,
 };
 use mistral_api::{ApiKey, Client, Error, Nullable, RequestOptions, RetryPolicy};
 use mistral_test_support::{Reply, StubServer};
@@ -296,4 +297,55 @@ async fn document_round_trips_through_serde() {
     assert_eq!(encoded["process_status"], json!("done"));
     assert_eq!(encoded["weird"], json!([1]));
     let _: Value = encoded;
+}
+
+#[tokio::test]
+async fn text_content_with_sends_the_page_window_query() {
+    let stub = StubServer::start(vec![
+        Reply::json(200, json!({"text": "hello world"})),
+        Reply::json(200, json!({"text": "p2"})),
+        Reply::json(200, json!({"text": "p3"})),
+    ])
+    .await;
+    let c = client(&stub.base_url());
+    let docs = c.documents();
+    let opts = RequestOptions::default();
+
+    // The plain accessor sends no query (backward compatible).
+    let plain = docs.text_content("lib1", "d1", &opts).await.unwrap();
+    assert_eq!(plain.text.as_deref(), Some("hello world"));
+    assert_eq!(
+        stub.requests()[0].path,
+        "/v1/libraries/lib1/documents/d1/text_content"
+    );
+
+    // The additive query window rides along as page_start/page_end.
+    let windowed = docs
+        .text_content_with(
+            "lib1",
+            "d1",
+            &GetTextContentQuery {
+                page_start: Nullable::Value(2),
+                page_end: Nullable::Value(4),
+            },
+            &opts,
+        )
+        .await
+        .unwrap();
+    assert_eq!(windowed.text.as_deref(), Some("p2"));
+    assert_eq!(
+        stub.requests()[1].path,
+        "/v1/libraries/lib1/documents/d1/text_content?page_start=2&page_end=4"
+    );
+
+    // Absent/Null send nothing.
+    let absent = docs
+        .text_content_with("lib1", "d1", &GetTextContentQuery::default(), &opts)
+        .await
+        .unwrap();
+    assert_eq!(absent.text.as_deref(), Some("p3"));
+    assert_eq!(
+        stub.requests()[2].path,
+        "/v1/libraries/lib1/documents/d1/text_content"
+    );
 }

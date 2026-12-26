@@ -30,6 +30,14 @@ use crate::{Client, Error, Nullable, RawRequest, RequestOptions};
 /// The endpoint path of batch jobs.
 const PATH: &str = "/v1/batch/jobs";
 
+/// Appends the `Nullable` query pair when it carries a value.
+fn nullable_query<T: ToString>(request: RawRequest, key: &str, value: &Nullable<T>) -> RawRequest {
+    match value {
+        Nullable::Value(value) => request.query(key, value.to_string()),
+        Nullable::Absent | Nullable::Null => request,
+    }
+}
+
 /// The wire names of the typed fields of [`CreateBatchJobRequest`]; a
 /// top-level `extra` key reusing one of them is rejected before any
 /// request.
@@ -155,13 +163,26 @@ impl Batch<'_> {
     /// [`Client::send`](crate::Client::send), with a 2xx body that is not a
     /// JSON object mapped to [`Error::Decode`].
     pub async fn get(&self, job_id: &str, opts: &RequestOptions) -> Result<BatchJob, Error> {
-        let response = self
-            .client
-            .send(
-                RawRequest::get(format!("{PATH}/{}", encode_id(job_id)?)),
-                opts,
-            )
-            .await?;
+        self.get_with(job_id, &GetBatchJobQuery::default(), opts)
+            .await
+    }
+
+    /// Retrieves one batch job (`GET /v1/batch/jobs/{job_id}`) with the
+    /// `inline` query param of `query` ("return results inline in the
+    /// response", additive since wave 10, plan seq 94889).
+    ///
+    /// # Errors
+    ///
+    /// As in [`Batch::get`].
+    pub async fn get_with(
+        &self,
+        job_id: &str,
+        query: &GetBatchJobQuery,
+        opts: &RequestOptions,
+    ) -> Result<BatchJob, Error> {
+        let mut request = RawRequest::get(format!("{PATH}/{}", encode_id(job_id)?));
+        request = nullable_query(request, "inline", &query.inline);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
@@ -477,6 +498,14 @@ pub struct ListBatchJobs {
     pub status: Option<Vec<BatchJobStatus>>,
     /// The ordering, `"created"` or `"-created"`.
     pub order_by: Option<BatchJobOrderBy>,
+}
+
+/// The query of `GET /v1/batch/jobs/{job_id}` (`BatchJobGetRequest`):
+/// `inline` asks the API to return the job results inline in the response.
+#[derive(Clone, Debug, Default)]
+pub struct GetBatchJobQuery {
+    /// Return the results inline in the response.
+    pub inline: Nullable<bool>,
 }
 
 /// One batch job (`object: "batch"`). Decoding is lenient: every field is

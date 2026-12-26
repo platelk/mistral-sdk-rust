@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use mistral_api::batch::{
     ApiEndpoint, BatchJobOrderBy, BatchJobStatus, BatchRequest, CreateBatchJobRequest,
-    ListBatchJobs,
+    GetBatchJobQuery, ListBatchJobs,
 };
 use mistral_api::{ApiKey, Client, Error, Nullable, RequestOptions, RetryPolicy};
 use mistral_test_support::{Reply, StubServer};
@@ -242,4 +242,41 @@ async fn batch_job_response_round_trips_through_json() {
     assert_eq!(encoded["custom"], json!("kept"));
     assert_eq!(encoded["output_file"], serde_json::Value::Null);
     assert_eq!(encoded["status"], json!("RUNNING"));
+}
+
+#[tokio::test]
+async fn get_with_sends_the_inline_query_param() {
+    let stub = StubServer::start(vec![
+        Reply::json(200, batch_job_json()),
+        Reply::json(200, batch_job_json()),
+        Reply::json(200, batch_job_json()),
+    ])
+    .await;
+    let c = client(&stub.base_url());
+    let api = c.batch();
+    let opts = RequestOptions::default();
+
+    let plain = api.get("bj-1", &opts).await.unwrap();
+    assert_eq!(plain.id.as_deref(), Some("bj-1"));
+    assert_eq!(stub.requests()[0].path, "/v1/batch/jobs/bj-1");
+
+    let inline = api
+        .get_with(
+            "bj-1",
+            &GetBatchJobQuery {
+                inline: Nullable::Value(true),
+            },
+            &opts,
+        )
+        .await
+        .unwrap();
+    assert_eq!(inline.id.as_deref(), Some("bj-1"));
+    assert_eq!(stub.requests()[1].path, "/v1/batch/jobs/bj-1?inline=true");
+
+    let absent = api
+        .get_with("bj-1", &GetBatchJobQuery::default(), &opts)
+        .await
+        .unwrap();
+    assert_eq!(absent.id.as_deref(), Some("bj-1"));
+    assert_eq!(stub.requests()[2].path, "/v1/batch/jobs/bj-1");
 }
