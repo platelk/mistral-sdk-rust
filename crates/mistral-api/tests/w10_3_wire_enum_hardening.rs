@@ -58,6 +58,7 @@ use mistral_api::skills::{
 /// tags, not one combined block (verified 2026-12-26):
 /// - `mcp`: `Literal["mcp"]` in `connectormcppublicupdate.py`, `createconnectorrequest.py`, `mcpconnector.py`
 /// - `http`: `Literal["http"]` in `createhttpconnectorrequest.py`, `httpconnector.py`, `updatehttpconnectorrequest.py`
+///
 /// The `Unknown` fallback below is a Rust-side lenient-behavior pin (house
 /// policy): upstream validates these tags as constants.
 const CONNECTOR_PROTOCOL_CASES: [(ConnectorProtocol, &str); 2] = [
