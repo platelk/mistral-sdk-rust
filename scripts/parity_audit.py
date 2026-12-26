@@ -13,6 +13,14 @@ side is missing a ``client/`` route or serves it with the wrong HTTP method
 (``--strict`` also fails on query-param drift); exit 0 otherwise.
 ``extra/`` Python routes are reported separately as the W3-2..W3-5 backlog.
 
+Every def is captured, including defs WITHOUT a ``->`` return annotation
+(balanced-paren signature scan; the previous regex required ``->`` and hid
+unannotated defs' routes from the gate). Routes deliberately not implemented
+are recorded in ``HELD_ROUTES`` with their owner-ruling reference: they are
+reported in a dedicated "Held" section and excluded from the gate count only
+because the hold is explicit (a held route that gets implemented surfaces as
+a stale hold entry).
+
 Usage:
     python3 scripts/parity_audit.py [--rust-root .] [--py-root ../client-python]
         [--json out.json] [--md out.md] [--strict]
@@ -45,6 +53,20 @@ PY_NON_QUERY_KWARGS = {
     "base_url", "url_variables", "server", "options", "security", "response_data",
 }
 
+# Routes deliberately NOT implemented in Rust, each held by an explicit
+# owner-level ruling (one-way doors). A held route is never silently dropped:
+# it is reported in its own "Held" section of the report with its status,
+# ruling reference and reason, and it is excluded from the missing-route gate
+# count only because the hold is recorded here. If a held route ever gets
+# implemented, the entry shows up as a stale hold and must be removed.
+HELD_ROUTES: dict[tuple[str, str], dict] = {
+    ("POST", "/v1/api-keys/self-revoke"): {
+        "status": "held_owner_t2",
+        "ref": "plan seq 90079",
+        "reason": "Owner T2 one-way door: irreversible server-side caller API-key revocation with zero internal consumer demand; requires Kevin's explicit Owner sign-off. CoS hold: answer:w10-7-self-revoke-ruling (plan seq 94511); queued in Kevin's Owner T2 decision batch. Do not implement without that ruling.",
+    },
+}
+
 
 def norm_path(raw: str) -> tuple[str, bool]:
     """Normalize a route template: drop any `#fragment` (``#stream`` marks SSE),
@@ -62,7 +84,13 @@ def path_params(path: str) -> list[str]:
 # client-python extraction
 # --------------------------------------------------------------------------
 
-DEF_RE = re.compile(r"\n(?:    |)(?:async )?def (\w+)\((.*?)\)\s*->", re.S)
+# Def heads are located by regex, then the signature is captured with a
+# balanced-paren scan (defaults may contain calls, lambdas or strings with
+# parens). Defs WITHOUT a `->` return annotation are captured too: the old
+# DEF_RE required `\)\s*->` and silently skipped every unannotated def, which
+# hid their routes from the missing-route gate (false-green `missing=0`;
+# w10-7 blind-spot fix, plan seq 94510).
+DEF_HEAD_RE = re.compile(r"\n(?:    |)(?:async )?def (\w+)\(")
 BUILD_RE = re.compile(r"_build_request\(")
 METHOD_RE = re.compile(r'method="([A-Z]+)"')
 PATH_RE = re.compile(r'path="([^"]+)"')
@@ -73,11 +101,36 @@ PY_KEYWORDS = set(__import__("keyword").kwlist)
 
 
 def _py_def_blocks(text: str):
-    """Yield (name, signature, body) for every def in a Python file."""
-    matches = list(DEF_RE.finditer(text))
+    """Yield (name, signature, body) for every def in a Python file.
+
+    The signature ends at the balanced closing paren of the parameter list;
+    the body starts right after it (an optional `-> ...` annotation and the
+    def colon are part of the body text, which is only scanned for request
+    builders, so this is harmless and matches the historical behavior).
+    """
+    matches = list(DEF_HEAD_RE.finditer(text))
     for i, m in enumerate(matches):
+        depth = 1
+        j = m.end()
+        quote = ""
+        while j < len(text) and depth > 0:
+            ch = text[j]
+            if quote:
+                if ch == "\\":
+                    j += 2
+                    continue
+                if ch == quote:
+                    quote = ""
+            elif ch in "\"'":
+                quote = ch
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            j += 1
+        sig = text[m.end():j - 1]
         end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
-        yield m.group(1), m.group(2), text[m.end():end]
+        yield m.group(1), sig, text[j:end]
 
 
 def extract_python(py_root: Path) -> dict:
@@ -453,9 +506,27 @@ def diff(py_routes: dict, rs_routes: dict) -> dict:
     for (m, p, info) in rs_list:
         if not any(_path_match(p, pk[1]) for pk in py_routes):
             extra.append({"method": m, "path": p, "files": info["files"]})
+    # Partition deliberately-held routes out of the missing list: they stay
+    # fully visible in the report (own section, with status/ref/reason) and
+    # out of the gate count only because the hold is recorded in HELD_ROUTES.
+    held, missing_client_final = [], []
+    for entry in missing_client:
+        hold = HELD_ROUTES.get((entry["method"], entry["path"]))
+        if hold is not None:
+            held.append({**entry, "status": hold["status"],
+                         "ref": hold["ref"], "reason": hold["reason"]})
+        else:
+            missing_client_final.append(entry)
+    stale_holds = [
+        {"method": m, "path": p, "status": hold["status"], "ref": hold["ref"]}
+        for (m, p), hold in sorted(HELD_ROUTES.items())
+        if any(rm == m and _path_match(rp, p) for (rm, rp, _ri) in rs_list)
+    ]
     return {
         "python_routes": len(py_routes), "rust_routes": len(rs_routes),
-        "missing_in_rust_client": missing_client,
+        "missing_in_rust_client": missing_client_final,
+        "held_owner_ruling": held,
+        "stale_holds": stale_holds,
         "missing_in_rust_extra_backlog": missing_extra,
         "extra_in_rust": extra,
         "method_mismatch": method_mismatch,
@@ -475,6 +546,10 @@ def render_md(rep: dict, unresolved: list[str], py_commit: str, rs_commit: str) 
         f"extra in Rust: {len(rep['extra_in_rust'])}, "
         f"query-param drift: {len(rep['query_drift'])}, "
         f"unresolved Rust call sites: {len(unresolved)}",
+        f"- Held by owner ruling (recorded in `HELD_ROUTES`, reported below, not gated): "
+        f"**{len(rep['held_owner_ruling'])}**"
+        + (f", stale hold entries (route now implemented — remove from `HELD_ROUTES`): **{len(rep['stale_holds'])}**"
+           if rep["stale_holds"] else ""),
         f"- `extra/` backlog (W3-2..W3-5 scope, not gated): {len(rep['missing_in_rust_extra_backlog'])} routes",
         "",
         "Generated deterministically by `scripts/parity_audit.py` (stdlib only, no network).",
@@ -496,6 +571,12 @@ def render_md(rep: dict, unresolved: list[str], py_commit: str, rs_commit: str) 
 
     section("Missing in Rust — client/ routes (gate: must be 0)", rep["missing_in_rust_client"],
             ["method", "path", "stream", "query", "operations", "files"])
+    section("Held — owner-ruling one-way doors (recorded in HELD_ROUTES, not gated)",
+            rep["held_owner_ruling"],
+            ["method", "path", "status", "ref", "reason", "files"])
+    if rep["stale_holds"]:
+        section("Stale hold entries — route now implemented in Rust (remove from HELD_ROUTES)",
+                rep["stale_holds"], ["method", "path", "status", "ref"])
     section("Method mismatch (same path, different HTTP method)", rep["method_mismatch"],
             ["path", "python", "rust", "operations", "files"])
     section("extra/ backlog — Python extra routes not yet in Rust (W3-2..W3-5)",

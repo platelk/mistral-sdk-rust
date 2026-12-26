@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""Regression tests for scripts/parity_audit.py (w10-7, plan seq 94510).
+
+Run from the repo root:
+
+    python3 scripts/test_parity_audit.py
+
+(the gates pipeline is Rust-only and `.woodpecker/gates.yaml` is frozen per
+plan seq 93094, so these stdlib tests run as a lead-side gate; the command
+above is the documented invocation.)
+
+Coverage:
+- the return-annotation blind spot: defs WITHOUT a `->` annotation must enter
+  the route set, so the missing-route gate can never return a false-green
+  `missing=0` for them. The pre-fix extraction is reproduced inline
+  (`_extract_pre_fix`) and proven to miss them — in the real upstream tree the
+  blind spot hid 17 route keys, including POST /v1/api-keys/self-revoke;
+- signature capture with call defaults containing parens (balanced scan);
+- the HELD_ROUTES owner-ruling allow-list: held routes are reported in their
+  own section with status/ref/reason, excluded from the gate count only
+  because the hold is explicit, and surface as stale holds once implemented;
+- the real upstream tree (when the sibling checkout exists): every route the
+  pre-fix audit hid is now visible, and no previously visible route is lost.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import parity_audit as pa
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+REAL_PY_ROOT = REPO_ROOT.parent / "client-python"
+
+# Pre-fix def regex: required a `->` return annotation, so unannotated defs
+# never got their own block (their bodies were either invisible or mis-spliced
+# into a preceding annotated def's block).
+OLD_DEF_RE = re.compile(r"\n(?:    |)(?:async )?def (\w+)\((.*?)\)\s*->", re.S)
+
+PY_ANNOTATED = '''\
+class Widgets(BaseSDK):
+    def annotated_list(
+        self,
+        *,
+        name: Optional[str] = None,
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+    ) -> Optional[models.ListResponse]:
+        request = self._build_request(
+            method="GET",
+            path="/v1/widgets",
+        )
+        return request
+'''
+
+# No annotated def in this file: under the pre-fix regex none of these defs
+# ever entered the route set (the api_keys.py/self_revoke blind-spot shape).
+PY_UNANNOTATED = '''\
+class Widgets(BaseSDK):
+    def unannotated_create(
+        self,
+        *,
+        name: Optional[str] = None,
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+    ):
+        request = self._build_request(
+            method="POST",
+            path="/v1/widgets",
+        )
+        return request
+
+    async def unannotated_delete_async(
+        self,
+        *,
+        widget_id: str,
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+    ):
+        request = self._build_request(
+            method="DELETE",
+            path="/v1/widgets/{widget_id}",
+        )
+        return request
+
+    def unannotated_call_default(
+        self,
+        *,
+        timeout_ms: Optional[int] = _default_timeout(),
+    ):
+        request = self._build_request(
+            method="POST",
+            path="/v1/widgets/{widget_id}/poke",
+        )
+        return request
+'''
+
+PY_SELF_REVOKE = '''\
+class APIKeys(BaseSDK):
+    def self_revoke(
+        self,
+        *,
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+    ):
+        request = self._build_request(
+            method="POST",
+            path="/v1/api-keys/self-revoke",
+        )
+        return request
+'''
+
+RUST_WIDGETS = '''\
+const PATH: &str = "/v1/widgets";
+
+pub async fn list(client: &Client) {
+    let request = RawRequest::get(PATH);
+}
+
+pub async fn create(client: &Client) {
+    let request = RawRequest::post(PATH);
+}
+'''
+
+RUST_SELF_REVOKE = '''\
+pub async fn self_revoke(client: &Client) {
+    let request = RawRequest::post("/v1/api-keys/self-revoke");
+}
+'''
+
+# Route keys the pre-fix audit hid on the real upstream tree @ b53a00c8
+# (verified run 98 against src/mistralai/client + src/mistralai/extra).
+PREVIOUSLY_HIDDEN_ROUTES = [
+    ("DELETE", "/v1/agents/{}"),
+    ("DELETE", "/v1/audio/agents/{}"),
+    ("DELETE", "/v1/conversations/{}"),
+    ("DELETE", "/v1/libraries/{}/documents/{}"),
+    ("DELETE", "/v1/observability/datasets/{}"),
+    ("DELETE", "/v1/observability/pipelines/{}"),
+    ("DELETE", "/v1/observability/scorers/{}"),
+    ("DELETE", "/v1/service-accounts/{}"),
+    ("DELETE", "/v1/triggers/{}"),
+    ("DELETE", "/v1/webhooks/{}"),
+    ("DELETE", "/v1/workflows/schedules/{}"),
+    ("POST", "/v1/api-keys/self-revoke"),
+    ("POST", "/v1/workflows/deployments/{}/unharden"),
+    ("POST", "/v1/workflows/executions/{}/cancel"),
+    ("POST", "/v1/workflows/executions/{}/reset"),
+    ("POST", "/v1/workflows/executions/{}/terminate"),
+    ("POST", "/v1/workflows/{}/tags"),
+]
+
+
+def _write_py_root(root: Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        path = root / "src/mistralai/client" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def _write_rust_root(root: Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        path = root / "crates/mistral-api/src" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def _extract_pre_fix(py_root: Path) -> dict:
+    """Faithful reproduction of the pre-fix extract_python (old DEF_RE)."""
+    routes: dict[tuple[str, str], dict] = {}
+    roots = [py_root / "src/mistralai/client", py_root / "src/mistralai/extra"]
+    files: list[Path] = []
+    for root in roots:
+        if root.is_dir():
+            files.extend(sorted(root.rglob("*.py")))
+    for f in files:
+        if f.name == "__init__.py":
+            continue
+        text = f.read_text(encoding="utf-8")
+        rel = str(f.relative_to(py_root))
+        scope = "extra" if "/extra/" in rel else "client"
+        matches = list(OLD_DEF_RE.finditer(text))
+        for i, m in enumerate(matches):
+            end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+            name, sig, body = m.group(1), m.group(2), text[m.end():end]
+            kwargs = (set(pa.KWARG_RE.findall(sig)) - pa.PY_NON_QUERY_KWARGS) - pa.PY_KEYWORDS
+            for bm in pa.BUILD_RE.finditer(body):
+                block = body[bm.start(): bm.start() + 800]
+                mm, pp = pa.METHOD_RE.search(block), pa.PATH_RE.search(block)
+                if not (mm and pp):
+                    continue
+                path, stream = pa.norm_path(pp.group(1))
+                params = pa.path_params(pp.group(1).split("#", 1)[0])
+                key = (mm.group(1), path)
+                routes.setdefault(key, {
+                    "method": mm.group(1), "path": path, "stream": stream,
+                    "query": sorted(k.rstrip("_") for k in kwargs if k not in params),
+                    "path_params": params, "scope": scope,
+                    "operations": [], "files": [],
+                })
+                if f"{rel}::{name}" not in routes[key]["files"]:
+                    routes[key]["files"].append(f"{rel}::{name}")
+            for vm in pa.VERB_CALL_RE.finditer(body):
+                verb = {"get": "GET", "post": "POST", "delete": "DELETE",
+                        "patch": "PATCH", "put": "PUT"}[vm.group(1)]
+                path, stream = pa.norm_path(vm.group(2))
+                key = (verb, path)
+                routes.setdefault(key, {
+                    "method": verb, "path": path, "stream": stream,
+                    "query": [], "path_params": [], "scope": scope,
+                    "operations": [], "files": [],
+                })
+                if f"{rel}::{name}" not in routes[key]["files"]:
+                    routes[key]["files"].append(f"{rel}::{name}")
+    return routes
+
+
+class DefCaptureTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.py_root = Path(self._tmp.name) / "py"
+        _write_py_root(self.py_root, {
+            "annotated.py": PY_ANNOTATED,
+            "unannotated.py": PY_UNANNOTATED,
+        })
+
+    def test_annotated_def_still_extracted(self) -> None:
+        routes = pa.extract_python(self.py_root)
+        self.assertIn(("GET", "/v1/widgets"), routes)
+
+    def test_unannotated_def_extracted(self) -> None:
+        routes = pa.extract_python(self.py_root)
+        self.assertIn(("POST", "/v1/widgets"), routes)
+
+    def test_async_unannotated_def_extracted(self) -> None:
+        routes = pa.extract_python(self.py_root)
+        self.assertIn(("DELETE", "/v1/widgets/{}"), routes)
+
+    def test_call_default_signature_not_truncated(self) -> None:
+        # `_default_timeout()` inside the signature must not end the capture.
+        routes = pa.extract_python(self.py_root)
+        self.assertIn(("POST", "/v1/widgets/{}/poke"), routes)
+
+    def test_pre_fix_extraction_missed_unannotated_defs(self) -> None:
+        # Documents the blind spot this suite guards against.
+        old = _extract_pre_fix(self.py_root)
+        self.assertIn(("GET", "/v1/widgets"), old)
+        self.assertNotIn(("POST", "/v1/widgets"), old)
+        self.assertNotIn(("DELETE", "/v1/widgets/{}"), old)
+        self.assertNotIn(("POST", "/v1/widgets/{}/poke"), old)
+
+
+class FalseGreenGuardTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.py_root = Path(self._tmp.name) / "py"
+        self.rs_root = Path(self._tmp.name) / "rs"
+        _write_py_root(self.py_root, {
+            "annotated.py": PY_ANNOTATED,
+            "unannotated.py": PY_UNANNOTATED,
+        })
+        # Rust serves GET/POST /v1/widgets but NOT the unannotated DELETE.
+        _write_rust_root(self.rs_root, {"widgets.rs": RUST_WIDGETS})
+
+    def test_unannotated_missing_route_fails_gate(self) -> None:
+        py_routes = pa.extract_python(self.py_root)
+        rs_routes, _ = pa.extract_rust(self.rs_root)
+        rep = pa.diff(py_routes, rs_routes)
+        missing = {(e["method"], e["path"]) for e in rep["missing_in_rust_client"]}
+        self.assertIn(("DELETE", "/v1/widgets/{}"), missing)
+        gate = len(rep["missing_in_rust_client"]) + len(rep["method_mismatch"])
+        self.assertGreaterEqual(gate, 1, "gate must not return a false-green 0")
+
+    def test_pre_fix_extraction_would_have_passed_green(self) -> None:
+        # The regression this suite prevents: with the pre-fix extraction the
+        # same trees diff clean (false green) — the DELETE def was invisible.
+        old_routes = _extract_pre_fix(self.py_root)
+        rs_routes, _ = pa.extract_rust(self.rs_root)
+        rep = pa.diff(old_routes, rs_routes)
+        self.assertEqual(rep["missing_in_rust_client"], [])
+        self.assertEqual(rep["method_mismatch"], [])
+
+
+class HeldRouteTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.py_root = Path(self._tmp.name) / "py"
+        self.rs_root = Path(self._tmp.name) / "rs"
+        _write_py_root(self.py_root, {"api_keys.py": PY_SELF_REVOKE})
+
+    def test_held_route_reported_not_gated(self) -> None:
+        _write_rust_root(self.rs_root, {"widgets.rs": RUST_WIDGETS})
+        py_routes = pa.extract_python(self.py_root)
+        rs_routes, _ = pa.extract_rust(self.rs_root)
+        rep = pa.diff(py_routes, rs_routes)
+        self.assertEqual(rep["missing_in_rust_client"], [])
+        self.assertEqual(len(rep["held_owner_ruling"]), 1)
+        held = rep["held_owner_ruling"][0]
+        self.assertEqual((held["method"], held["path"]),
+                         ("POST", "/v1/api-keys/self-revoke"))
+        self.assertEqual(held["status"], "held_owner_t2")
+        self.assertIn("90079", held["ref"])
+        gate = len(rep["missing_in_rust_client"]) + len(rep["method_mismatch"])
+        self.assertEqual(gate, 0)
+        md = pa.render_md(rep, [], "pyfix", "rsfix")
+        self.assertIn("Held — owner-ruling one-way doors", md)
+        self.assertIn("held_owner_t2", md)
+        self.assertIn("90079", md)
+
+    def test_unlisted_missing_route_still_fails_gate(self) -> None:
+        # Same tree, but the hold entry removed: the route must fail the gate.
+        _write_rust_root(self.rs_root, {"widgets.rs": RUST_WIDGETS})
+        key = ("POST", "/v1/api-keys/self-revoke")
+        held = pa.HELD_ROUTES.pop(key)
+        self.addCleanup(pa.HELD_ROUTES.__setitem__, key, held)
+        py_routes = pa.extract_python(self.py_root)
+        rs_routes, _ = pa.extract_rust(self.rs_root)
+        rep = pa.diff(py_routes, rs_routes)
+        missing = {(e["method"], e["path"]) for e in rep["missing_in_rust_client"]}
+        self.assertIn(key, missing)
+        self.assertEqual(rep["held_owner_ruling"], [])
+
+    def test_stale_hold_detected_once_implemented(self) -> None:
+        _write_rust_root(self.rs_root, {"api_keys.rs": RUST_SELF_REVOKE})
+        py_routes = pa.extract_python(self.py_root)
+        rs_routes, _ = pa.extract_rust(self.rs_root)
+        rep = pa.diff(py_routes, rs_routes)
+        self.assertEqual(rep["held_owner_ruling"], [])
+        self.assertEqual(len(rep["stale_holds"]), 1)
+        self.assertEqual(rep["stale_holds"][0]["path"], "/v1/api-keys/self-revoke")
+        md = pa.render_md(rep, [], "pyfix", "rsfix")
+        self.assertIn("Stale hold entries", md)
+
+
+@unittest.skipUnless(REAL_PY_ROOT.is_dir(), "sibling client-python checkout not present")
+class RealUpstreamTests(unittest.TestCase):
+    def test_previously_hidden_routes_now_visible(self) -> None:
+        routes = pa.extract_python(REAL_PY_ROOT)
+        for key in PREVIOUSLY_HIDDEN_ROUTES:
+            self.assertIn(key, routes, f"previously hidden route still invisible: {key}")
+
+    def test_no_route_lost_vs_pre_fix_extraction(self) -> None:
+        old = _extract_pre_fix(REAL_PY_ROOT)
+        new = pa.extract_python(REAL_PY_ROOT)
+        lost = set(old) - set(new)
+        self.assertEqual(lost, set(), f"routes lost by the new scanner: {sorted(lost)}")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

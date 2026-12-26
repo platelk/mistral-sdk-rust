@@ -1,9 +1,10 @@
 # Automated parity audit — client-python vs mistral-sdk-rust
 
 - Python SDK: `mistralai/client-python` @ `b53a00c8` (`src/mistralai/client` + `src/mistralai/extra`)
-- Rust SDK: `mistral-sdk-rust` @ `259dd02` (`crates/*/src`)
-- Python routes: **294** (client + extra), Rust routes: **351**
-- Missing in Rust (`client/`): **0**, method mismatches: **0**, extra in Rust: 49, query-param drift: 173, unresolved Rust call sites: 0
+- Rust SDK: `mistral-sdk-rust` @ `0c15c40` (`crates/*/src`)
+- Python routes: **311** (client + extra), Rust routes: **351**
+- Missing in Rust (`client/`): **0**, method mismatches: **1**, extra in Rust: 44, query-param drift: 173, unresolved Rust call sites: 0
+- Held by owner ruling (recorded in `HELD_ROUTES`, reported below, not gated): **1**
 - `extra/` backlog (W3-2..W3-5 scope, not gated): 0 routes
 
 Generated deterministically by `scripts/parity_audit.py` (stdlib only, no network).
@@ -12,15 +13,23 @@ Generated deterministically by `scripts/parity_audit.py` (stdlib only, no networ
 
 None.
 
-## Method mismatch (same path, different HTTP method) (0)
+## Held — owner-ruling one-way doors (recorded in HELD_ROUTES, not gated) (1)
 
-None.
+| method | path | status | ref | reason | files |
+|---|---|---|---|---|---|
+| POST | /v1/api-keys/self-revoke | held_owner_t2 | plan seq 90079 | Owner T2 one-way door: irreversible server-side caller API-key revocation with zero internal consumer demand; requires Kevin's explicit Owner sign-off. CoS hold: answer:w10-7-self-revoke-ruling (plan seq 94511); queued in Kevin's Owner T2 decision batch. Do not implement without that ruling. | ['src/mistralai/client/api_keys.py::self_revoke'] |
+
+## Method mismatch (same path, different HTTP method) (1)
+
+| path | python | rust | operations | files |
+|---|---|---|---|---|
+| /v1/observability/scorers/{} | DELETE | ['GET', 'PATCH'] | [] | ['src/mistralai/client/scorers.py::delete'] |
 
 ## extra/ backlog — Python extra routes not yet in Rust (W3-2..W3-5) (0)
 
 None.
 
-## Extra in Rust (no Python route at that path) (49)
+## Extra in Rust (no Python route at that path) (44)
 
 | method | path | files |
 |---|---|---|
@@ -67,22 +76,14 @@ None.
 | DELETE | /v1/connectors-gateway/{}/{} | ['crates/mistral-api/src/connectors_gateway/mod.rs:352'] |
 | POST | /v1/observability/evaluations_v2/{}/runs/compare | ['crates/mistral-api/src/evaluations.rs:1059'] |
 | POST | /v1/audio/workers/registration-token | ['crates/mistral-voice-agents/src/worker.rs:143'] |
-| POST | /v1/workflows/{}/tags | ['crates/mistral-workflows/src/control_plane/mod.rs:468'] |
-| POST | /v1/workflows/deployments/{}/unharden | ['crates/mistral-workflows/src/deployments/mod.rs:181'] |
-| POST | /v1/workflows/executions/{}/cancel | ['crates/mistral-workflows/src/executions/mod.rs:240'] |
-| POST | /v1/workflows/executions/{}/terminate | ['crates/mistral-workflows/src/executions/mod.rs:261'] |
-| POST | /v1/workflows/executions/{}/reset | ['crates/mistral-workflows/src/executions/mod.rs:326'] |
 | GET | /v1/workflows/workers/whoami | ['crates/mistral-workflows/src/whoami.rs:65'] |
 
 ## Query-param drift (same route, different query params) (173)
 
 | method | path | scope | python_only | rust_only | files |
 |---|---|---|---|---|---|
-| DELETE | /v1/agents/{}/aliases | client | [] | ['alias'] | ['src/mistralai/client/beta_agents.py::list_version_aliases_async'] |
-| DELETE | /v1/audio/sessions/{} | client | ['instructions', 'stt', 'tools', 'turn'] | [] | ['src/mistralai/client/audio_sessions.py::update_async'] |
 | DELETE | /v1/context/search-indexes/{}/documents | client | ['document_ids'] | [] | ['src/mistralai/client/search_indexes.py::delete_documents'] |
 | DELETE | /v1/libraries/{}/share | client | ['org_id', 'share_with_type', 'share_with_uuid'] | [] | ['src/mistralai/client/accesses.py::delete'] |
-| DELETE | /v1/observability/destinations/{} | client | ['enabled', 'endpoint', 'headers', 'insecure', 'name', 'protocol', 'sampling', 'selectors', 'slug'] | [] | ['src/mistralai/client/destinations.py::update_async'] |
 | GET | /v1/agents | client | ['deployment_chat', 'id', 'metadata', 'name', 'page_size', 'search', 'sources'] | [] | ['src/mistralai/client/beta_agents.py::list'] |
 | GET | /v1/agents/pages | client | ['deployment_chat', 'id', 'metadata', 'name', 'page_size', 'search', 'sources'] | [] | ['src/mistralai/client/beta_agents.py::list_pages'] |
 | GET | /v1/agents/{} | client | ['agent_version'] | [] | ['src/mistralai/client/beta_agents.py::get'] |
@@ -90,15 +91,15 @@ None.
 | GET | /v1/audio/agents | client | ['page_token', 'search'] | [] | ['src/mistralai/client/audio_agents.py::list'] |
 | GET | /v1/audio/agents/{} | client | ['version'] | [] | ['src/mistralai/client/audio_agents.py::get'] |
 | GET | /v1/audio/agents/{}/sessions | client | ['page_token'] | [] | ['src/mistralai/client/audio_agents.py::list_sessions'] |
-| GET | /v1/audio/agents/{}/versions | client | ['page_token'] | [] | ['src/mistralai/client/audio_agents.py::delete'] |
+| GET | /v1/audio/agents/{}/versions | client | ['page_token'] | [] | ['src/mistralai/client/audio_agents.py::list_versions'] |
 | GET | /v1/batch/jobs | client | ['metadata'] | [] | ['src/mistralai/client/jobs.py::list'] |
 | GET | /v1/batch/jobs/{} | client | ['inline'] | [] | ['src/mistralai/client/jobs.py::get'] |
 | GET | /v1/connectors | client | ['cursor', 'query_filters'] | [] | ['src/mistralai/client/connectors.py::list'] |
 | GET | /v1/connectors/{}/auth_url | client | ['app_return_url', 'credentials_name', 'credentials_title'] | [] | ['src/mistralai/client/connectors.py::get_auth_url'] |
 | GET | /v1/connectors/{}/tools | client | ['credentials_name'] | [] | ['src/mistralai/client/connectors.py::list_tools'] |
-| GET | /v1/libraries | client | ['filter_owned_by_me', 'page_token', 'search'] | [] | ['src/mistralai/client/libraries.py::_init_sdks'] |
+| GET | /v1/libraries | client | ['filter_owned_by_me', 'page_token', 'search'] | [] | ['src/mistralai/client/libraries.py::list'] |
 | GET | /v1/libraries/{}/documents | client | ['filters_attributes', 'search'] | [] | ['src/mistralai/client/documents.py::list'] |
-| GET | /v1/libraries/{}/documents/{}/text_content | client | ['page_end', 'page_start'] | [] | ['src/mistralai/client/documents.py::delete'] |
+| GET | /v1/libraries/{}/documents/{}/text_content | client | ['page_end', 'page_start'] | [] | ['src/mistralai/client/documents.py::text_content'] |
 | GET | /v1/models | client | ['model', 'provider'] | [] | ['src/mistralai/client/models_.py::list'] |
 | GET | /v1/observability/datasets | client | ['page', 'page_size'] | [] | ['src/mistralai/client/datasets.py::list'] |
 | GET | /v1/observability/datasets/{}/records | client | ['page', 'page_size'] | [] | ['src/mistralai/client/datasets.py::list_records'] |
@@ -107,7 +108,7 @@ None.
 | GET | /v1/observability/optimizations | client | ['algorithm', 'evaluation', 'project', 'status'] | [] | ['src/mistralai/client/optimizations.py::list'] |
 | GET | /v1/observability/pipelines | client | ['page', 'page_size'] | [] | ['src/mistralai/client/evaluations.py::list_pipelines'] |
 | GET | /v1/observability/projects | client | ['page', 'page_size'] | [] | ['src/mistralai/client/evaluations_projects.py::list'] |
-| GET | /v1/observability/projects/{}/evaluations_v2 | client | ['page', 'page_size', 'pipeline_id'] | [] | ['src/mistralai/client/evaluations.py::delete_pipeline'] |
+| GET | /v1/observability/projects/{}/evaluations_v2 | client | ['page', 'page_size'] | [] | ['src/mistralai/client/evaluations.py::list'] |
 | GET | /v1/observability/spans/evaluations/fields/{}/options | client | ['from', 'to'] | [] | ['src/mistralai/client/spans.py::fetch_span_eval_field_options'] |
 | GET | /v1/observability/spans/fields/{}/options | client | ['from', 'to'] | [] | ['src/mistralai/client/spans.py::fetch_span_field_options'] |
 | GET | /v1/observability/traces/fields/{}/options | client | ['from', 'to'] | [] | ['src/mistralai/client/traces.py::fetch_options'] |
@@ -117,7 +118,7 @@ None.
 | GET | /v1/triggers | client | ['event_source_id', 'handler', 'primitive_id'] | [] | ['src/mistralai/client/triggers.py::list'] |
 | GET | /v1/users/me/workspaces | client | ['organization_id'] | [] | ['src/mistralai/client/users.py::list_workspaces'] |
 | GET | /v1/workflows | client | ['active_only', 'archived', 'available_in_chat_assistant', 'cursor', 'deployment_name', 'deployment_status', 'exclude_tags', 'include_shared', 'limit', 'order', 'search', 'status', 'tags'] | [] | ['src/mistralai/client/workflows.py::get_workflows'] |
-| GET | /v1/workflows/deployments | client | ['active_only', 'created_by', 'cursor', 'deployment_id', 'dockerfile_path', 'is_hardened', 'limit', 'location_types', 'order', 'order_by', 'owner', 'repository_url', 'search', 'workflow_name', 'workspace_id'] | [] | ['src/mistralai/client/deployments.py::unharden_deployment'] |
+| GET | /v1/workflows/deployments | client | ['active_only', 'created_by', 'cursor', 'dockerfile_path', 'is_hardened', 'limit', 'location_types', 'order', 'order_by', 'owner', 'repository_url', 'search', 'workflow_name', 'workspace_id'] | [] | ['src/mistralai/client/deployments.py::list_deployments'] |
 | GET | /v1/workflows/deployments/{} | client | ['workflow_name'] | [] | ['src/mistralai/client/deployments.py::get_deployment'] |
 | GET | /v1/workflows/deployments/{}/logs | client | ['after', 'before', 'cursor', 'limit', 'log_type', 'order', 'worker_name', 'workflow_name'] | [] | ['src/mistralai/client/deployments.py::get_deployment_logs'] |
 | GET | /v1/workflows/deployments/{}/logs/stream | client | ['after', 'last_event_id', 'worker_name', 'workflow_name'] | [] | ['src/mistralai/client/deployments.py::stream_deployment_logs'] |
@@ -149,11 +150,11 @@ None.
 | PATCH | /v1/fine_tuning/models/{} | client | ['description', 'name'] | [] | ['src/mistralai/client/models_.py::update'] |
 | PATCH | /v1/libraries/{} | client | ['description', 'name'] | [] | ['src/mistralai/client/libraries.py::update'] |
 | PATCH | /v1/libraries/{}/documents/{} | client | ['attributes', 'expires_at', 'name'] | [] | ['src/mistralai/client/documents.py::update'] |
-| PATCH | /v1/observability/datasets/{} | client | ['description', 'metadata', 'name'] | [] | ['src/mistralai/client/datasets.py::delete'] |
+| PATCH | /v1/observability/datasets/{} | client | ['description', 'metadata', 'name'] | [] | ['src/mistralai/client/datasets.py::update'] |
 | PATCH | /v1/observability/scorers/{} | client | ['config', 'description', 'name'] | [] | ['src/mistralai/client/scorers.py::update'] |
 | PATCH | /v1/service-accounts/{} | client | ['description', 'role_ids'] | [] | ['src/mistralai/client/service_accounts.py::update'] |
 | PATCH | /v1/workflows/deployments/{} | client | ['resources', 'spec'] | [] | ['src/mistralai/client/deployments.py::update_deployment'] |
-| PATCH | /v1/workflows/schedules/{} | client | ['schedule'] | [] | ['src/mistralai/client/schedules.py::unschedule_workflow'] |
+| PATCH | /v1/workflows/schedules/{} | client | ['schedule'] | [] | ['src/mistralai/client/schedules.py::update_schedule'] |
 | PATCH | /v2/prompts/{} | client | ['description', 'sharing_scope', 'title', 'workspace_relation'] | [] | ['src/mistralai/client/beta_prompts.py::update_metadata'] |
 | PATCH | /v2/prompts/{}/versions/{} | client | ['aliases', 'notes'] | [] | ['src/mistralai/client/beta_prompts.py::update_version_metadata'] |
 | PATCH | /v2/skills/{} | client | ['sharing_scope', 'workspace_relation'] | [] | ['src/mistralai/client/skills.py::update_metadata'] |
@@ -162,7 +163,6 @@ None.
 | POST | /v1/agents/completions | client | ['agent_id', 'frequency_penalty', 'guardrails', 'logprobs', 'max_tokens', 'messages', 'metadata', 'min_tokens', 'n', 'parallel_tool_calls', 'prediction', 'presence_penalty', 'prompt_cache_key', 'prompt_logprobs', 'prompt_mode', 'random_seed', 'reasoning_effort', 'repetition_penalty', 'response_format', 'service_tier', 'stop', 'stream', 'tool_choice', 'tools', 'top_k', 'top_logprobs', 'top_prompt_logprobs'] | [] | ['src/mistralai/client/agents.py::complete', 'src/mistralai/client/agents.py::stream'] |
 | POST | /v1/audio/agents | client | ['configuration', 'description', 'name'] | [] | ['src/mistralai/client/audio_agents.py::create'] |
 | POST | /v1/audio/sessions | client | ['agent_id', 'agent_version', 'instructions', 'llm', 'stt', 'tools', 'tts', 'turn', 'welcome_message', 'worker_name'] | [] | ['src/mistralai/client/audio_sessions.py::create'] |
-| POST | /v1/audio/sessions/{}/close | client | ['instructions', 'stt', 'tools', 'turn'] | [] | ['src/mistralai/client/audio_sessions.py::update_async'] |
 | POST | /v1/audio/speech | client | ['additional_properties', 'conversation_history', 'expressiveness', 'input', 'language', 'metadata', 'model', 'phoneme_hints', 'prompt_cache_key', 'ref_audio', 'response_format', 'stream', 'voice_id', 'voice_locale', 'watermarking'] | [] | ['src/mistralai/client/speech.py::complete'] |
 | POST | /v1/audio/transcriptions | client | ['context_bias', 'diarize', 'file', 'file_id', 'file_url', 'language', 'languages', 'model', 'speaker_references', 'temperature', 'timestamp_granularities'] | [] | ['src/mistralai/client/transcriptions.py::complete', 'src/mistralai/client/transcriptions.py::stream'] |
 | POST | /v1/audio/voices | client | ['age', 'color', 'description', 'gender', 'languages', 'name', 'retention_notice', 'sample_audio', 'sample_filename', 'tags'] | [] | ['src/mistralai/client/voices.py::create'] |
@@ -181,7 +181,7 @@ None.
 | POST | /v1/context/search-indexes/{}/read | client | ['content_type', 'end_offset', 'source_id', 'start_offset', 'top_k'] | [] | ['src/mistralai/client/search_indexes.py::read'] |
 | POST | /v1/context/search-indexes/{}/search | client | ['retriever'] | [] | ['src/mistralai/client/search_indexes.py::search'] |
 | POST | /v1/conversations | client | ['agent_id', 'agent_version', 'completion_args', 'description', 'guardrails', 'handoff_execution', 'inputs', 'instructions', 'metadata', 'model', 'name', 'store', 'tools'] | [] | ['src/mistralai/client/conversations.py::start', 'src/mistralai/client/conversations.py::start_stream'] |
-| POST | /v1/conversations/{} | client | ['completion_args', 'handoff_execution', 'inputs', 'store', 'tool_confirmations'] | [] | ['src/mistralai/client/conversations.py::delete', 'src/mistralai/client/conversations.py::append_stream'] |
+| POST | /v1/conversations/{} | client | ['completion_args', 'handoff_execution', 'inputs', 'store', 'tool_confirmations'] | [] | ['src/mistralai/client/conversations.py::append', 'src/mistralai/client/conversations.py::append_stream'] |
 | POST | /v1/conversations/{}/restart | client | ['agent_version', 'completion_args', 'from_entry_id', 'guardrails', 'handoff_execution', 'inputs', 'metadata', 'store'] | [] | ['src/mistralai/client/conversations.py::restart', 'src/mistralai/client/conversations.py::restart_stream'] |
 | POST | /v1/embeddings | client | ['encoding_format', 'inputs', 'metadata', 'model', 'output_dimension', 'output_dtype'] | [] | ['src/mistralai/client/embeddings.py::create'] |
 | POST | /v1/files | client | ['expiry', 'file', 'purpose', 'visibility'] | [] | ['src/mistralai/client/files.py::upload'] |
@@ -189,8 +189,8 @@ None.
 | POST | /v1/libraries | client | ['chunk_size', 'description', 'name', 'owner_type'] | [] | ['src/mistralai/client/libraries.py::create'] |
 | POST | /v1/libraries/{}/documents | client | ['file'] | [] | ['src/mistralai/client/documents.py::upload'] |
 | POST | /v1/moderations | client | ['inputs', 'metadata', 'model', 'queries'] | [] | ['src/mistralai/client/classifiers.py::moderate'] |
-| POST | /v1/observability/dataset-records/bulk-delete | client | ['dataset_record_id'] | [] | ['src/mistralai/client/datasets_records.py::fetch_async'] |
-| POST | /v1/observability/datasets | client | ['description', 'metadata', 'name'] | [] | ['src/mistralai/client/datasets.py::_init_sdks'] |
+| POST | /v1/observability/dataset-records/bulk-delete | client | ['dataset_record_ids'] | [] | ['src/mistralai/client/datasets_records.py::bulk_delete'] |
+| POST | /v1/observability/datasets | client | ['description', 'metadata', 'name'] | [] | ['src/mistralai/client/datasets.py::create'] |
 | POST | /v1/observability/datasets/{}/imports/from-dataset | client | ['dataset_record_ids'] | [] | ['src/mistralai/client/datasets.py::import_from_dataset_records'] |
 | POST | /v1/observability/datasets/{}/imports/from-file | client | ['file_id'] | [] | ['src/mistralai/client/datasets.py::import_from_file'] |
 | POST | /v1/observability/datasets/{}/imports/from-spans | client | ['mapping_contract', 'span_references'] | [] | ['src/mistralai/client/datasets.py::import_from_spans'] |
@@ -203,7 +203,7 @@ None.
 | POST | /v1/observability/evaluations_v2/{}/runs/search | client | ['creator_ids', 'evaluation_ids', 'goal_filters', 'metadata', 'ownership', 'page', 'page_size', 'project_ids', 'run_ids', 'score_filters', 'statuses', 'system', 'tags', 'updated_since'] | [] | ['src/mistralai/client/evaluations_runs.py::search'] |
 | POST | /v1/observability/logs/search | client | ['cursor', 'from', 'order', 'page_size', 'search_expression', 'to'] | [] | ['src/mistralai/client/logs.py::search'] |
 | POST | /v1/observability/pipeline-results/search | client | ['cursor', 'from', 'page_size', 'pipeline_config_slugs', 'search_expression', 'to'] | [] | ['src/mistralai/client/spans.py::search_pipeline_results'] |
-| POST | /v1/observability/pipelines | client | ['definitions', 'description', 'enabled', 'name', 'selectors'] | [] | ['src/mistralai/client/evaluations.py::_init_sdks'] |
+| POST | /v1/observability/pipelines | client | ['definitions', 'description', 'enabled', 'name', 'selectors'] | [] | ['src/mistralai/client/evaluations.py::create_pipeline'] |
 | POST | /v1/observability/scorers | client | ['config', 'description', 'kind', 'name'] | [] | ['src/mistralai/client/scorers.py::create'] |
 | POST | /v1/observability/spans/aggregate | client | ['dimensions', 'from', 'limit', 'metric', 'order_by', 'search_expression', 'time_dimension', 'to'] | [] | ['src/mistralai/client/spans.py::aggregate'] |
 | POST | /v1/observability/spans/evaluations/aggregate | client | ['dimensions', 'from', 'limit', 'metric', 'order_by', 'search_expression', 'time_dimension', 'to'] | [] | ['src/mistralai/client/spans.py::aggregate_span_evaluations'] |
@@ -221,17 +221,20 @@ None.
 | POST | /v1/webhooks | client | ['description', 'encryption_key', 'event_id_pattern', 'event_type_pattern', 'expires_at', 'name', 'owner_type', 'provider', 'secret', 'signature_encoding', 'signature_extractor_regex', 'signature_hash_algorithm', 'signature_header_name', 'signature_payload_pattern', 'success_status_code', 'timestamp_extractor_regex', 'timestamp_pattern', 'url_verification_token', 'validity_period_second'] | [] | ['src/mistralai/client/webhooks.py::create'] |
 | POST | /v1/workflows/deployments | client | ['hardened', 'name', 'resources', 'spec'] | [] | ['src/mistralai/client/deployments.py::create_deployment'] |
 | POST | /v1/workflows/deployments/archives | client | ['size'] | [] | ['src/mistralai/client/deployments.py::create_deployment_archive'] |
-| POST | /v1/workflows/executions/cancel | client | ['execution_id', 'execution_ids'] | [] | ['src/mistralai/client/executions.py::cancel_workflow_execution'] |
-| POST | /v1/workflows/executions/terminate | client | ['execution_id', 'execution_ids'] | [] | ['src/mistralai/client/executions.py::terminate_workflow_execution'] |
+| POST | /v1/workflows/deployments/{}/unharden | client | ['workspace_id'] | [] | ['src/mistralai/client/deployments.py::unharden_deployment'] |
+| POST | /v1/workflows/executions/cancel | client | ['execution_ids'] | [] | ['src/mistralai/client/executions.py::batch_cancel_workflow_executions'] |
+| POST | /v1/workflows/executions/terminate | client | ['execution_ids'] | [] | ['src/mistralai/client/executions.py::batch_terminate_workflow_executions'] |
 | POST | /v1/workflows/executions/{}/queries | client | ['input', 'name'] | [] | ['src/mistralai/client/executions.py::query_workflow_execution'] |
+| POST | /v1/workflows/executions/{}/reset | client | ['event_id', 'exclude_signals', 'exclude_updates', 'reason'] | [] | ['src/mistralai/client/executions.py::reset_workflow'] |
 | POST | /v1/workflows/executions/{}/signals | client | ['call_context', 'input', 'name'] | [] | ['src/mistralai/client/executions.py::signal_workflow_execution'] |
-| POST | /v1/workflows/executions/{}/updates | client | ['call_context', 'event_id', 'exclude_signals', 'exclude_updates', 'input', 'name', 'reason'] | [] | ['src/mistralai/client/executions.py::reset_workflow'] |
+| POST | /v1/workflows/executions/{}/updates | client | ['call_context', 'input', 'name'] | [] | ['src/mistralai/client/executions.py::update_workflow_execution'] |
 | POST | /v1/workflows/registrations/{}/execute | client | ['call_context', 'custom_tracing_attributes', 'deployment_name', 'execution_id', 'extensions', 'force_new_trace', 'input', 'task_queue', 'timeout_seconds', 'traceparent', 'wait_for_result'] | [] | ['src/mistralai/client/workflows.py::execute_workflow_registration'] |
 | POST | /v1/workflows/schedules | client | ['deployment_name', 'schedule', 'schedule_id', 'workflow_identifier', 'workflow_registration_id', 'workflow_task_queue', 'workflow_version_id'] | [] | ['src/mistralai/client/schedules.py::schedule_workflow'] |
-| POST | /v1/workflows/schedules/{}/pause | client | ['schedule'] | [] | ['src/mistralai/client/schedules.py::update_schedule_async'] |
-| POST | /v1/workflows/schedules/{}/resume | client | ['schedule'] | [] | ['src/mistralai/client/schedules.py::update_schedule_async'] |
-| POST | /v1/workflows/schedules/{}/trigger | client | ['schedule'] | [] | ['src/mistralai/client/schedules.py::update_schedule_async'] |
+| POST | /v1/workflows/schedules/{}/pause | client | ['note'] | [] | ['src/mistralai/client/schedules.py::pause_schedule'] |
+| POST | /v1/workflows/schedules/{}/resume | client | ['note'] | [] | ['src/mistralai/client/schedules.py::resume_schedule'] |
+| POST | /v1/workflows/schedules/{}/trigger | client | ['overlap'] | [] | ['src/mistralai/client/schedules.py::trigger_schedule'] |
 | POST | /v1/workflows/{}/execute | client | ['call_context', 'custom_tracing_attributes', 'deployment_name', 'execution_id', 'extensions', 'force_new_trace', 'input', 'task_queue', 'timeout_seconds', 'traceparent', 'wait_for_result'] | [] | ['src/mistralai/client/workflows.py::execute_workflow'] |
+| POST | /v1/workflows/{}/tags | client | ['tags'] | [] | ['src/mistralai/client/workflows.py::add_workflow_tags'] |
 | POST | /v2/prompts | client | ['aliases', 'definition', 'description', 'name', 'notes', 'sharing_scope', 'title', 'workspace_relation'] | [] | ['src/mistralai/client/beta_prompts.py::create'] |
 | POST | /v2/prompts/{}/versions | client | ['aliases', 'definition', 'notes'] | [] | ['src/mistralai/client/beta_prompts.py::create_version'] |
 | POST | /v2/skills | client | ['aliases', 'definition', 'name', 'notes', 'sharing_scope', 'workspace_relation'] | [] | ['src/mistralai/client/skills.py::create'] |
@@ -242,6 +245,8 @@ None.
 | PUT | /v1/libraries/{} | client | ['description', 'name'] | [] | ['src/mistralai/client/libraries.py::libraries_update_v1'] |
 | PUT | /v1/libraries/{}/documents/{} | client | ['attributes', 'expires_at', 'name'] | [] | ['src/mistralai/client/documents.py::libraries_documents_update_v1'] |
 | PUT | /v1/libraries/{}/share | client | ['level', 'org_id', 'share_with_type', 'share_with_uuid'] | [] | ['src/mistralai/client/accesses.py::update_or_create'] |
+| PUT | /v1/observability/dataset-records/{}/payload | client | ['payload'] | [] | ['src/mistralai/client/datasets_records.py::update_payload'] |
+| PUT | /v1/observability/dataset-records/{}/properties | client | ['properties'] | [] | ['src/mistralai/client/datasets_records.py::update_properties'] |
 | PUT | /v1/observability/destinations/{} | client | ['enabled', 'endpoint', 'headers', 'insecure', 'name', 'protocol', 'sampling', 'selectors', 'slug'] | [] | ['src/mistralai/client/destinations.py::update'] |
 | PUT | /v1/observability/pipelines/{} | client | ['definitions', 'description', 'enabled', 'name', 'selectors'] | [] | ['src/mistralai/client/evaluations.py::update_pipeline'] |
 | PUT | /v1/rag/ingestion_pipeline_configurations | client | ['name', 'pipeline_composition'] | [] | ['src/mistralai/client/ingestion_pipeline_configurations.py::register'] |
@@ -250,5 +255,4 @@ None.
 | PUT | /v1/workflows/archive | client | ['workflow_ids'] | [] | ['src/mistralai/client/workflows.py::bulk_archive_workflows'] |
 | PUT | /v1/workflows/unarchive | client | ['workflow_ids'] | [] | ['src/mistralai/client/workflows.py::bulk_unarchive_workflows'] |
 | PUT | /v1/workflows/{} | client | ['available_in_chat_assistant', 'description', 'display_name', 'tags'] | [] | ['src/mistralai/client/workflows.py::update_workflow'] |
-| PUT | /v1/workflows/{}/archive | client | ['tags'] | [] | ['src/mistralai/client/workflows.py::add_workflow_tags'] |
 
