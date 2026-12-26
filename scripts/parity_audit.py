@@ -51,6 +51,8 @@ RUST_VERB_MAP = {
 PY_NON_QUERY_KWARGS = {
     "self", "request", "retries", "server_url", "timeout_ms", "http_headers",
     "base_url", "url_variables", "server", "options", "security", "response_data",
+    # v3.9+ defs take the JSON body as an explicit kwarg; not a query param.
+    "request_body", "additional_properties",
 }
 
 # Routes deliberately NOT implemented in Rust, each held by an explicit
@@ -133,9 +135,74 @@ def _py_def_blocks(text: str):
         yield m.group(1), sig, text[j:end]
 
 
+# v3.9+ request models: `class XxxRequest(BaseModel):` fields may carry
+# `FieldMetadata(query=/path=/request=)` and `pydantic.Field(alias="...")`;
+# the alias (else the field name) is the true wire name. Defs build them via
+# `request = models.XxxRequest(...)`, so the model — not the def kwargs — is
+# the source of truth for query params (w10-10 drift-precision, plan seq
+# 94889: the kwarg heuristic counted body/plumbing kwargs as query params and
+# used Python kwarg names instead of wire names). Models whose fields carry
+# no FieldMetadata at all (plain body models like CreateTrigger) are still
+# recorded with empty sets so their defs do NOT fall back to the noisy
+# kwarg heuristic.
+MODEL_CLASS_RE = re.compile(r"^class (\w+)\(BaseModel\):", re.M)
+MODEL_FIELD_RE = re.compile(r"^    (\w+): Annotated\[", re.M)
+MODEL_ALIAS_RE = re.compile(r"pydantic\.Field\(\s*alias=[\"']([^\"']+)[\"']")
+MODEL_KIND_RE = re.compile(r"FieldMetadata\(\s*(query|path|request)\s*=")
+REQUEST_MODEL_RE = re.compile(r"request = models\.(\w+)\s*\(")
+
+
+def _py_request_models(py_root: Path) -> dict[str, dict[str, set[str]]]:
+    """Map request-model class name -> {"query"/"path"/"request": wire names}."""
+    models: dict[str, dict[str, set[str]]] = {}
+    files: list[Path] = []
+    for root in (py_root / "src/mistralai/client/models",
+                 py_root / "src/mistralai/extra/models"):
+        if root.is_dir():
+            files.extend(sorted(root.rglob("*.py")))
+    for f in files:
+        if f.name == "__init__.py":
+            continue
+        text = f.read_text(encoding="utf-8")
+        classes = list(MODEL_CLASS_RE.finditer(text))
+        for i, cm in enumerate(classes):
+            end = classes[i + 1].start() if i + 1 < len(classes) else len(text)
+            block = text[cm.end():end]
+            fields: dict[str, set[str]] = {"query": set(), "path": set(), "request": set()}
+            for fm in MODEL_FIELD_RE.finditer(block):
+                # balanced-bracket scan over the Annotated[...] field metadata
+                depth = 1
+                j = fm.end()
+                quote = ""
+                while j < len(block) and depth > 0:
+                    ch = block[j]
+                    if quote:
+                        if ch == "\\":
+                            j += 2
+                            continue
+                        if ch == quote:
+                            quote = ""
+                    elif ch in "\"'":
+                        quote = ch
+                    elif ch == "[":
+                        depth += 1
+                    elif ch == "]":
+                        depth -= 1
+                    j += 1
+                ftext = block[fm.end():j - 1]
+                am = MODEL_ALIAS_RE.search(ftext)
+                wire = am.group(1) if am else fm.group(1)
+                km = MODEL_KIND_RE.search(ftext)
+                if km:
+                    fields[km.group(1)].add(wire)
+            models[cm.group(1)] = fields
+    return models
+
+
 def extract_python(py_root: Path) -> dict:
     """Return {(method, path): route-info} for the Python SDK."""
     routes: dict[tuple[str, str], dict] = {}
+    request_models = _py_request_models(py_root)
     roots = [py_root / "src/mistralai/client", py_root / "src/mistralai/extra"]
     files: list[Path] = []
     for root in roots:
@@ -149,6 +216,22 @@ def extract_python(py_root: Path) -> dict:
         scope = "extra" if "/extra/" in rel else "client"
         for name, sig, body in _py_def_blocks(text):
             kwargs = (set(KWARG_RE.findall(sig)) - PY_NON_QUERY_KWARGS) - PY_KEYWORDS
+            # When the def builds a known request model, the model's
+            # FieldMetadata(query=...) wire names are the query params; the
+            # def-kwarg heuristic is only the fallback for defs that build no
+            # known model (older hand-written endpoints).
+            model_query: set[str] = set()
+            model_matched = False
+            for rm in REQUEST_MODEL_RE.finditer(body):
+                minfo = request_models.get(rm.group(1))
+                if minfo is not None:
+                    model_matched = True
+                    model_query |= minfo["query"]
+
+            def qparams_for(params: list[str]) -> list[str]:
+                if model_matched:
+                    return sorted(model_query)
+                return sorted(k.rstrip("_") for k in kwargs if k not in params)
             for bm in BUILD_RE.finditer(body):
                 block = body[bm.start(): bm.start() + 800]
                 mm, pp = METHOD_RE.search(block), PATH_RE.search(block)
@@ -157,7 +240,7 @@ def extract_python(py_root: Path) -> dict:
                 op = OP_RE.search(block)
                 path, stream = norm_path(pp.group(1))
                 params = path_params(pp.group(1).split("#", 1)[0])
-                qparams = sorted(k.rstrip("_") for k in kwargs if k not in params)
+                qparams = qparams_for(params)
                 key = (mm.group(1), path)
                 routes.setdefault(key, {
                     "method": mm.group(1), "path": path, "stream": stream,
@@ -174,7 +257,7 @@ def extract_python(py_root: Path) -> dict:
                         "patch": "PATCH", "put": "PUT"}[vm.group(1)]
                 path, stream = norm_path(vm.group(2))
                 params = path_params(vm.group(2).split("#", 1)[0])
-                qparams = sorted(k.rstrip("_") for k in kwargs if k not in params)
+                qparams = qparams_for(params)
                 key = (verb, path)
                 routes.setdefault(key, {
                     "method": verb, "path": path, "stream": stream,
@@ -226,7 +309,7 @@ def _scan_struct_block(text: str, open_pos: int) -> str:
 QUERY_RE = re.compile(r'\.query\(\s*"([^"]+)"')
 LET_RE = re.compile(r'let (?:mut )?(\w+) = (format!\(\s*"((?:[^"\\]|\\.)*)"[^;]*|"(/v[^"]*)"|((?:Self::)?\w+(?:\.\w+)*\([^;]*\)|\w+))\??\s*[;,)]', re.S)
 METHOD_OVERRIDE_RE = re.compile(r"(\w+)\.method\s*=\s*(?:reqwest::)?Method::(\w+)")
-FN_RE = re.compile(r"\n\s*(?:pub(?:\([^)]*\))? )?(?:async )?fn (\w+)\(([^)]*)\)")
+FN_RE = re.compile(r"\n\s*(?:pub(?:\([^)]*\))? )?(?:async )?fn (\w+)[^((]*\(([^)]*)\)")
 FMT_RE = re.compile(r'format!\(\s*"((?:[^"\\]|\\.)*)"')
 
 
@@ -372,6 +455,98 @@ def extract_rust(rust_root: Path) -> tuple[dict, list[str]]:
             after = [s for s in fn_starts if s > pos]
             return (max(before) if before else 0), (min(after) if after else len(text))
 
+        # Query-param attribution beyond the enclosing fn window (w10-10
+        # drift-precision, plan seq 94889). Two verified shapes hide query
+        # params from plain fn-window scoping:
+        #   (a) wrapping helper calls: `list_query(RawRequest::get(PATH), ..)`
+        #       — the RawRequest site sits INSIDE the helper call's parens
+        #       while the helper's own `.query("name", ..)` calls live in the
+        #       helper's window;
+        #   (b) literal-key helper calls: `nullable_query(request, "page_start", ..)`
+        #       — the key is a string-literal argument, not a `.query("..")` call.
+        # Attribution is deliberately ONE level (no transitive closure) and
+        # call matches are guarded against `.method(` calls and `fn name(`
+        # signatures, which previously leaked unrelated names into routes.
+        fn_matches = list(FN_RE.finditer(text))
+        fn_spans: list[tuple[str, int, int]] = []
+        for i, fm in enumerate(fn_matches):
+            fend = fn_matches[i + 1].start() if i + 1 < len(fn_matches) else len(text)
+            fn_spans.append((fm.group(1), fm.start(), fend))
+        direct_q = [set(QUERY_RE.findall(text[fs:fe])) for _, fs, fe in fn_spans]
+        query_helper_idx = {i for i, (_, fs, fe) in enumerate(fn_spans)
+                            if ".query(" in text[fs:fe]}
+        # A literal 2nd argument only means "query key" when the callee's 2nd
+        # parameter is actually named `key` (nullable_query(request, key, ..));
+        # helpers like encode_segment(value, "field_name") pass error-message
+        # field names, not query keys.
+        key_param_names: set[str] = set()
+        for j, (_n, _fs, _fe) in enumerate(fn_spans):
+            if j not in query_helper_idx:
+                continue
+            params = fn_matches[j].group(2)
+            parts = [x.strip() for x in params.split(",")]
+            if len(parts) >= 2:
+                pname = parts[1].split(":")[0].strip()
+                if pname == "key":
+                    key_param_names.add(fn_spans[j][0])
+        CALL_HEAD_RE = re.compile(r"(?<![.\w])(?<!fn )(\w+)\s*\(")
+
+        def _paren_end(start: int) -> int:
+            """Absolute index just past the `)` closing the `(` at start."""
+            depth = 0
+            i = start
+            in_str = False
+            while i < len(text):
+                ch = text[i]
+                if in_str:
+                    if ch == "\\":
+                        i += 2
+                        continue
+                    if ch == '"':
+                        in_str = False
+                elif ch == '"':
+                    in_str = True
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        return i + 1
+                i += 1
+            return len(text)
+
+        # per span: literal keys passed to query-helper fns + wrapping calls
+        literal_q: list[set[str]] = []
+        wrap_calls: list[list[tuple[int, int, str]]] = []
+        for i, (_fname, fs, fe) in enumerate(fn_spans):
+            window = text[fs:fe]
+            lits: set[str] = set()
+            wraps: list[tuple[int, int, str]] = []
+            for cm in CALL_HEAD_RE.finditer(window):
+                callee = cm.group(1)
+                abs_open = fs + cm.end() - 1
+                abs_end = _paren_end(abs_open)
+                wraps.append((fs + cm.start(), abs_end, callee))
+                if callee in key_param_names and callee != fn_spans[i][0]:
+                    argm = re.match(r'\s*[^,()]+?,\s*"([^"]+)"', window[cm.end():])
+                    if argm:
+                        lits.add(argm.group(1))
+            literal_q.append(lits)
+            wrap_calls.append(wraps)
+
+        def qparams_at(pos: int) -> list[str]:
+            for i, (_fname, fs, fe) in enumerate(fn_spans):
+                if fs <= pos < fe:
+                    names = set(direct_q[i]) | set(literal_q[i])
+                    for cs, ce, callee in wrap_calls[i]:
+                        if cs < pos < ce:
+                            for j, (oname, _, _) in enumerate(fn_spans):
+                                if oname == callee:
+                                    names |= direct_q[j] | literal_q[j]
+                    return sorted(names)
+            start, end = fn_window(pos)
+            return sorted(set(QUERY_RE.findall(text[start:end])))
+
         def locals_at(pos: int) -> dict[str, str]:
             out: dict[str, str] = {}
             for lpos, name, val in lets:
@@ -417,8 +592,7 @@ def extract_rust(rust_root: Path) -> tuple[dict, list[str]]:
                     break
                 arg_chars.append(ch)
             raw_path = _resolve_rust_path("".join(arg_chars), consts, locals_at(m.start()), helpers)
-            start, end = fn_window(m.start())
-            qparams = sorted(set(QUERY_RE.findall(text[start:end])))
+            qparams = qparams_at(m.start())
             add_route(RUST_VERB_MAP[verb], raw_path, m.start(), qparams, f"RawRequest::{verb}")
         for m in RAW_STRUCT_HEAD_RE.finditer(text):
             block = _scan_struct_block(text, m.end())
@@ -441,8 +615,7 @@ def extract_rust(rust_root: Path) -> tuple[dict, list[str]]:
             qm = STRUCT_QUERY_RE.search(block)
             if qm:
                 qparams = sorted(set(re.findall(r'\(\s*"([^"]+)"', qm.group(1))))
-            start, end = fn_window(m.start())
-            qparams = sorted(set(qparams) | set(QUERY_RE.findall(text[start:end])))
+            qparams = sorted(set(qparams) | set(qparams_at(m.start())))
             add_route(method, raw_path, m.start(), qparams, "RawRequest{...}")
     return routes, unresolved
 
