@@ -230,6 +230,18 @@ impl AudioAgentResponse {
     pub fn turn_config(&self) -> Option<crate::audio_config::AudioTurnConfig> {
         crate::audio_config::decode_configuration_field(&self.configuration, "turn")
     }
+
+    /// The passthrough `configuration.tools` decoded as the typed
+    /// response-side tool union
+    /// [`AudioAgentConfigurationResponseConfigTool`](crate::audio_config::AudioAgentConfigurationResponseConfigTool),
+    /// or `None` under the same conditions as
+    /// [`AudioAgentResponse::stt_config`].
+    #[must_use]
+    pub fn tools(
+        &self,
+    ) -> Option<Vec<crate::audio_config::AudioAgentConfigurationResponseConfigTool>> {
+        crate::audio_config::decode_configuration_field(&self.configuration, "tools")
+    }
 }
 
 /// The response of `GET /v1/audio/agents` and `GET .../versions`
