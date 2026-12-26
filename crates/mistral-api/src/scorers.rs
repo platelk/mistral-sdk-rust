@@ -1,4 +1,4 @@
-//! Scorers (`GET/POST /v1/observability/scorers`, `GET/PATCH
+//! Scorers (`GET/POST /v1/observability/scorers`, `GET/PATCH/DELETE
 //! /v1/observability/scorers/{scorer_slug}`), typed on top of
 //! [`Client::send`](crate::Client::send). Decoding is lenient: response
 //! fields are optional and unmodelled keys are kept in `extra` and
@@ -392,6 +392,20 @@ impl Scorers<'_> {
             .send(RawRequest::patch_json(path, body), opts)
             .await?;
         decode(&response.body)
+    }
+
+    /// Deletes one scorer (`DELETE /v1/observability/scorers/{scorer_slug}`,
+    /// `204` with an empty body).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `scorer_slug` is empty/`.`/`..`,
+    /// before any request; otherwise any [`Error`] of
+    /// [`Client::send`](crate::Client::send).
+    pub async fn delete(&self, scorer_slug: &str, opts: &RequestOptions) -> Result<(), Error> {
+        let path = format!("{PATH}/{}", encode_segment(scorer_slug)?);
+        self.client.send(RawRequest::delete(path), opts).await?;
+        Ok(())
     }
 }
 
