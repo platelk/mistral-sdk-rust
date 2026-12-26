@@ -161,6 +161,7 @@ REQUEST_MODEL_RE = re.compile(r"\brequest\s*=\s*\(?\s*models\.(\w+)\s*\(")
 def _py_request_models(py_root: Path) -> dict[str, dict[str, set[str]]]:
     """Map request-model class name -> {"query"/"path"/"request": wire names}."""
     models: dict[str, dict[str, set[str]]] = {}
+    query_field_types: dict[str, list[tuple[str, str]]] = {}
     files: list[Path] = []
     for root in (py_root / "src/mistralai/client/models",
                  py_root / "src/mistralai/extra/models"):
@@ -201,8 +202,59 @@ def _py_request_models(py_root: Path) -> dict[str, dict[str, set[str]]]:
                 km = MODEL_KIND_RE.search(ftext)
                 if km:
                     fields[km.group(1)].add(wire)
+                    if km.group(1) == "query":
+                        # w10-12 (plan seq 95385): remember the type text so
+                        # nested-model query fields can be flattened to their
+                        # inner wire names in a second pass (files scan in
+                        # sorted order, so the nested model may be defined
+                        # after the request model that references it).
+                        query_field_types.setdefault(cm.group(1), []).append((wire, ftext))
             models[cm.group(1)] = fields
+    _flatten_nested_query_models(models, query_field_types)
     return models
+
+
+def _flatten_nested_query_models(
+    models: dict[str, dict[str, set[str]]],
+    query_field_types: dict[str, list[tuple[str, str]]],
+) -> None:
+    """Flatten nested-model query fields to their inner wire names (w10-12,
+    plan seq 95385).
+
+    The Python serializer flattens a nested model given as a query param:
+    ``utils/forms.py::_populate_form``'s BaseModel branch (explode=True) sends
+    each set inner field as a TOP-LEVEL param named by the inner field's wire
+    name — verified against client-python @ b53a00c8:
+    ``ConnectorListV1Request(query_filters=ConnectorsQueryFilters(
+    supports_mcp=True))`` serializes to ``supports_mcp=true``, never
+    ``query_filters=...``. The outer field name is therefore not a wire name
+    and attributing it created a phantom python_only drift row
+    (GET /v1/connectors). Replace the outer wire name with the referenced
+    model's query wire names, resolved as a fixpoint (nested models may
+    themselves nest; the iteration cap and the already-flattened check bound
+    cycles). Fields whose type references no model with query params —
+    scalars, enums, aliases, body-only models — keep their outer name.
+    """
+    for _ in range(8):
+        changed = False
+        for name, field_types in query_field_types.items():
+            minfo = models.get(name)
+            if minfo is None:
+                continue
+            for wire, ftext in field_types:
+                if wire not in minfo["query"]:
+                    continue  # already flattened in an earlier pass
+                head = ftext.split("FieldMetadata", 1)[0]
+                for ref in MODEL_REF_RE.findall(head):
+                    inner = models.get(ref)
+                    if inner is None or ref == name or not inner["query"]:
+                        continue
+                    new = (minfo["query"] - {wire}) | set(inner["query"])
+                    if new != minfo["query"]:
+                        minfo["query"] = new
+                        changed = True
+        if not changed:
+            break
 
 
 def extract_python(py_root: Path) -> dict:
@@ -313,6 +365,20 @@ def _scan_struct_block(text: str, open_pos: int) -> str:
         i += 1
     return text[open_pos:i]
 QUERY_RE = re.compile(r'\.query\(\s*"([^"]+)"')
+# w10-12 tooling precision (plan seq 95385, ruling answer:w10-12-query-param-
+# drift-residue): map-typed query params are sent as bracket pairs via
+# `request.query(format!("base[{key}]"), ..)` — the key is built with
+# `format!`, so QUERY_RE (string literal only) cannot see them and the route
+# looked like it sent no such param at all. Attribute the bracket family's
+# BASE name, which is the static wire family the Python side attributes for
+# the same dict-typed request-model field. Exactly two sites exist in the
+# tree (batch list `metadata[{key}]`, workflow event stream
+# `metadata_filters[{key}]`); no literal `.query("....[...]")` key exists, so
+# the base capture cannot misfire on a plain literal.
+BRACKET_QUERY_RE = re.compile(r'\.query\(\s*format!\(\s*"([^"\[]+)\[')
+# Capitalized type references inside a field's Annotated type expression
+# (w10-12 nested-query-model flattening, see _flatten_nested_query_models).
+MODEL_REF_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\b")
 LET_RE = re.compile(r'let (?:mut )?(\w+) = (format!\(\s*"((?:[^"\\]|\\.)*)"[^;]*|"(/v[^"]*)"|((?:Self::)?\w+(?:\.\w+)*\([^;]*\)|\w+))\??\s*[;,)]', re.S)
 METHOD_OVERRIDE_RE = re.compile(r"(\w+)\.method\s*=\s*(?:reqwest::)?Method::(\w+)")
 FN_RE = re.compile(r"\n\s*(?:pub(?:\([^)]*\))? )?(?:async )?fn (\w+)[^((]*\(([^)]*)\)")
@@ -581,7 +647,9 @@ def extract_rust(rust_root: Path) -> tuple[dict, list[str]]:
         for i, fm in enumerate(fn_matches):
             fend = fn_matches[i + 1].start() if i + 1 < len(fn_matches) else len(text)
             fn_spans.append((fm.group(1), fm.start(), fend))
-        direct_q = [set(QUERY_RE.findall(text[fs:fe])) for _, fs, fe in fn_spans]
+        direct_q = [set(QUERY_RE.findall(text[fs:fe]))
+                    | set(BRACKET_QUERY_RE.findall(text[fs:fe]))
+                    for _, fs, fe in fn_spans]
         query_helper_idx = {i for i, (_, fs, fe) in enumerate(fn_spans)
                             if ".query(" in text[fs:fe]}
         # A literal 2nd argument only means "query key" when the callee's 2nd
@@ -684,7 +752,8 @@ def extract_rust(rust_root: Path) -> tuple[dict, list[str]]:
                                     names |= direct_q[j] | literal_q[j]
                     return sorted(names)
             start, end = fn_window(pos)
-            return sorted(set(QUERY_RE.findall(text[start:end])))
+            return sorted(set(QUERY_RE.findall(text[start:end]))
+                          | set(BRACKET_QUERY_RE.findall(text[start:end])))
 
         def locals_at(pos: int) -> dict[str, str]:
             out: dict[str, str] = {}
