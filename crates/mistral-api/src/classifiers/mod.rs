@@ -163,7 +163,8 @@ impl Classifiers<'_> {
 /// One content chunk of a moderation input (`ModerationContentChunk`): a
 /// text chunk (`{"type":"text","text":..}`) or an image-url chunk
 /// (`{"type":"image_url","image_url":..}`). Decoding is lenient: an
-/// unknown chunk type and every unmodelled member are kept in `extra`.
+/// unknown chunk type is kept in `kind` and every unmodelled member in
+/// `extra`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ModerationContentChunk {
     /// The chunk type: `"text"` or `"image_url"`; any other value is kept.
