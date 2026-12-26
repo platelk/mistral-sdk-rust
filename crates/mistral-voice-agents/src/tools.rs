@@ -36,6 +36,7 @@ wire_default!(default_type_generated, "generated");
 wire_default!(default_type_hang_up, "hang_up");
 wire_default!(default_type_phone, "phone");
 wire_default!(default_type_sip, "sip");
+wire_default!(default_type_amazon_connect, "amazon_connect");
 wire_default!(default_type_transfer_call, "transfer_call");
 
 /// `Function` — the function declaration inside a [`FunctionTool`].
@@ -232,14 +233,96 @@ pub struct SipDestination {
     pub extra: Map<String, Value>,
 }
 
-/// A transfer destination (`phone` or `sip`).
+/// `AmazonConnectDestination` (`type: "amazon_connect"`): hand the contact
+/// back to Amazon Connect with FINISH(ESCALATE).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+pub struct AmazonConnectDestination {
+    /// The wire type, defaulting to `amazon_connect`.
+    #[serde(rename = "type", default = "default_type_amazon_connect")]
+    pub event_type: String,
+    /// Every other field of the destination.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// A transfer destination — the upstream `Destination` open union (`phone`,
+/// `sip`, `amazon_connect`, plus an unrecognized-tag fallback that preserves
+/// the raw payload).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Destination {
     /// A phone number.
     Phone(PhoneDestination),
     /// A SIP URI.
     Sip(SipDestination),
+    /// Hand the contact back to Amazon Connect with FINISH(ESCALATE).
+    AmazonConnect(AmazonConnectDestination),
+    /// Any other `type` tag; the raw payload is preserved and re-serialised
+    /// unchanged (house lenient round-trip; upstream keeps the payload in
+    /// `UnknownDestination.raw`). A missing or non-string tag is an error,
+    /// like upstream's `parse_open_union`.
+    Unknown(Value),
+}
+
+impl Serialize for Destination {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Self::Phone(inner) => serialize_tagged(inner, "phone", serializer),
+            Self::Sip(inner) => serialize_tagged(inner, "sip", serializer),
+            Self::AmazonConnect(inner) => serialize_tagged(inner, "amazon_connect", serializer),
+            Self::Unknown(raw) => raw.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Destination {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = Value::deserialize(deserializer)?;
+        let tag = value
+            .as_object()
+            .and_then(|obj| obj.get("type"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let Some(tag) = tag else {
+            return Err(serde::de::Error::custom(
+                "Destination: expected a JSON object with a string \"type\" tag",
+            ));
+        };
+        match tag.as_str() {
+            "phone" => serde_json::from_value(value)
+                .map(Self::Phone)
+                .map_err(serde::de::Error::custom),
+            "sip" => serde_json::from_value(value)
+                .map(Self::Sip)
+                .map_err(serde::de::Error::custom),
+            "amazon_connect" => serde_json::from_value(value)
+                .map(Self::AmazonConnect)
+                .map_err(serde::de::Error::custom),
+            _ => Ok(Self::Unknown(value)),
+        }
+    }
+}
+
+/// Serialises one tagged-union variant: the inner struct's fields plus the
+/// canonical `type` tag, which wins over a hand-set discriminator field.
+fn serialize_tagged<T, S>(inner: &T, tag: &str, serializer: S) -> Result<S::Ok, S::Error>
+where
+    T: Serialize,
+    S: serde::Serializer,
+{
+    let mut value = serde_json::to_value(inner).map_err(serde::ser::Error::custom)?;
+    let Some(obj) = value.as_object_mut() else {
+        return Err(serde::ser::Error::custom(
+            "Destination variant must serialise to a JSON object",
+        ));
+    };
+    obj.insert("type".to_owned(), Value::String(tag.to_owned()));
+    value.serialize(serializer)
 }
 
 /// `TransferTarget` — one destination of a transfer with its condition.

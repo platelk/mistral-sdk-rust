@@ -106,11 +106,23 @@ fn webhook_provider_gitlab_round_trip() {
 
 #[test]
 fn webhook_provider_unlisted_values_stay_unknown() {
-    // `google_pubsub` exists upstream but is NOT in the seq-90255 named
-    // inventory — it must keep round-tripping via Unknown until its own ruling.
+    // w10-5 (plan answer `answer:w10-5-parity-gaps-webhooks-voice`, OPTION (a))
+    // closed the `google_pubsub` gap: it is now a named variant and round-trips
+    // as itself, no longer via Unknown.
     let back: WebhookProvider = serde_json::from_str("\"google_pubsub\"").unwrap();
-    assert_eq!(back, WebhookProvider::Unknown("google_pubsub".to_string()));
+    assert_eq!(back, WebhookProvider::GooglePubsub);
     assert_eq!(serde_json::to_string(&back).unwrap(), "\"google_pubsub\"");
+
+    // Genuinely unlisted values still round-trip via Unknown.
+    let unlisted: WebhookProvider = serde_json::from_str("\"__w10_2_probe__\"").unwrap();
+    assert_eq!(
+        unlisted,
+        WebhookProvider::Unknown("__w10_2_probe__".to_string())
+    );
+    assert_eq!(
+        serde_json::to_string(&unlisted).unwrap(),
+        "\"__w10_2_probe__\""
+    );
 }
 
 #[test]

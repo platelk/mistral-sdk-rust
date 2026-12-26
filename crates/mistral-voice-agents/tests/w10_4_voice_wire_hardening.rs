@@ -18,9 +18,11 @@
 //! (`ConnectorAuthorization`, `ToolFiller`, `Destination`) pin each tag wire to
 //! its variant and back. The `wire_default!` pins deserialize each event/tool
 //! struct with the discriminator field omitted and assert the default literal.
-//! `Destination` keeps one known upstream gap (`amazon_connect`, a src change,
-//! out of this test-only slice — follow-up parity-gap question, same handling as
-//! `WebhookProvider`'s `google_pubsub` in the workflows half of this PR).
+//! `Destination`'s known upstream gap (`amazon_connect`) was closed by the w10-5
+//! src slice (plan answer `answer:w10-5-parity-gaps-webhooks-voice`): the union is
+//! now open — an unrecognized tag decodes to `Destination::Unknown` and
+//! round-trips unchanged, like `WebhookProvider`'s `Unknown` fallback in the
+//! workflows half.
 //! Deterministic: pure `serde` round-trips, no sleeps, no network.
 
 #![allow(
@@ -355,15 +357,17 @@ fn tool_filler_tag_pins() {
     );
 }
 
-/// Tag-wire pins for the internally tagged union `Destination`
-/// (`tools.rs:238`, `tag = "type"`, `rename_all = "snake_case"`): each tag wire decodes to its variant and
-/// serializes back under the same tag.
-/// Wire-literal set verified against upstream `transfertarget.py`
-/// (`_DESTINATION_VARIANTS`) @ `b53a00c8` with one known gap:
-/// upstream keeps 3 tags; Rust pins the current 2 — `amazon_connect` is missing in Rust (parity gap, src change, follow-up parity-gap question, same handling as `WebhookProvider`'s `google_pubsub`; NOT added here — test-only slice).
+/// Tag-wire pins for the open union `Destination` (`tools.rs:252`, manual
+/// `Serialize`/`Deserialize` over the `type` tag): each known tag wire decodes
+/// to its variant and serializes back under the same tag.
+/// Wire-literal set cross-checked against upstream `transfertarget.py`
+/// (`_DESTINATION_VARIANTS`) @ `b53a00c8` — exact tag-set match (3 tags),
+/// verified 2026-12-26; the `amazon_connect` gap noted at w10-4 delivery was
+/// closed by the w10-5 src slice (plan answer
+/// `answer:w10-5-parity-gaps-webhooks-voice`).
 #[test]
 fn destination_tag_pins() {
-    // `phone` <-> `Phone` (tools.rs:238).
+    // `phone` <-> `Phone` (tools.rs:252).
     let parsed: Destination =
         serde_json::from_value(serde_json::json!({"type": "phone", "number": "sample"})).unwrap();
     assert!(
@@ -373,7 +377,7 @@ fn destination_tag_pins() {
     let v = serde_json::to_value(&parsed).unwrap();
     assert_eq!(v["type"], "phone");
     assert_eq!(v["number"], "sample");
-    // `sip` <-> `Sip` (tools.rs:238).
+    // `sip` <-> `Sip` (tools.rs:252).
     let parsed: Destination =
         serde_json::from_value(serde_json::json!({"type": "sip", "uri": "sample"})).unwrap();
     assert!(
@@ -383,11 +387,28 @@ fn destination_tag_pins() {
     let v = serde_json::to_value(&parsed).unwrap();
     assert_eq!(v["type"], "sip");
     assert_eq!(v["uri"], "sample");
-    // Closed set: an unmodelled tag is rejected.
+    // `amazon_connect` <-> `AmazonConnect` (tools.rs:252).
+    let parsed: Destination =
+        serde_json::from_value(serde_json::json!({"type": "amazon_connect"})).unwrap();
     assert!(
-        serde_json::from_value::<Destination>(serde_json::json!({"type": "__w10_4_voice_probe__"}))
-            .is_err(),
-        "closed union must reject an unmodelled tag"
+        matches!(&parsed, Destination::AmazonConnect(_)),
+        "wire tag amazon_connect must decode to AmazonConnect"
+    );
+    let v = serde_json::to_value(&parsed).unwrap();
+    assert_eq!(v["type"], "amazon_connect");
+    // Open union: an unmodelled tag decodes to `Unknown` and round-trips
+    // unchanged (raw payload preserved).
+    let raw = serde_json::json!({"type": "__w10_4_voice_probe__", "kept": 1});
+    let parsed: Destination = serde_json::from_value(raw.clone()).unwrap();
+    assert!(
+        matches!(&parsed, Destination::Unknown(_)),
+        "open union must decode an unmodelled tag to Unknown"
+    );
+    assert_eq!(serde_json::to_value(&parsed).unwrap(), raw);
+    // A missing tag is still an error, like upstream's `parse_open_union`.
+    assert!(
+        serde_json::from_value::<Destination>(serde_json::json!({"number": "sample"})).is_err(),
+        "missing type tag must be rejected"
     );
 }
 

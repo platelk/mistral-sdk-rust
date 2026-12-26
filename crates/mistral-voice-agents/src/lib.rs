@@ -96,11 +96,11 @@ pub use session::{
     VoiceAgentSession,
 };
 pub use tools::{
-    ConnectorAuthorization, CustomConnector, Destination, DocumentLibraryTool, Function,
-    FunctionHandler, FunctionHandlerFn, FunctionTool, GeneratedToolFiller, HangUpTool,
-    PhoneDestination, SipDestination, StaticToolFiller, ToolConfiguration, ToolDeclaration,
-    ToolFiller, TransferCallTool, TransferTarget, VoiceAgentFunctionTool, VoiceAgentTool,
-    WebSearchTool, check_function_handlers, function_tool,
+    AmazonConnectDestination, ConnectorAuthorization, CustomConnector, Destination,
+    DocumentLibraryTool, Function, FunctionHandler, FunctionHandlerFn, FunctionTool,
+    GeneratedToolFiller, HangUpTool, PhoneDestination, SipDestination, StaticToolFiller,
+    ToolConfiguration, ToolDeclaration, ToolFiller, TransferCallTool, TransferTarget,
+    VoiceAgentFunctionTool, VoiceAgentTool, WebSearchTool, check_function_handlers, function_tool,
 };
 pub use transport::{
     FUNCTION_CALL_HANDLER_FAILED_CODE, FUNCTION_CALL_INVALID_PAYLOAD_CODE,

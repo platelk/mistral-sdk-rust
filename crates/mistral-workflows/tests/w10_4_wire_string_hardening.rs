@@ -3,7 +3,10 @@
 //! director-core question `question:w10-4-dispatch-confirm`, plan unit
 //! `w10-4-wire-literal-hardening`; survey note
 //! `survey:w10-4-wire-literal-tables`; option (a), one test-only PR, zero src
-//! changes).
+//! changes). The `WebhookProvider` `google_pubsub` gap noted at w10-4
+//! delivery was closed by the w10-5 src slice (plan answer
+//! `answer:w10-5-parity-gaps-webhooks-voice`): all 12 upstream literals
+//! are now pinned.
 //!
 //! Every pin table is generated mechanically from the crate source (no hand
 //! transcription) and each wire-literal set is cross-checked per `Literal`
@@ -365,11 +368,13 @@ fn webhooks_owner_type_pins_round_trip() {
 }
 
 /// Every (`variant`, wire) pair of `WebhookProvider` (`mistral_workflows::webhooks`), in
-/// crate-source order (`webhooks/types.rs:91`).
-/// Wire-literal set verified against upstream `webhookprovider.py`
-/// (`WebhookProvider`) @ `b53a00c8` with one known gap:
-/// upstream `webhookprovider.py` @ `b53a00c8` keeps 12 literals; Rust pins the current 11 — `google_pubsub` is missing in Rust (parity gap, src change, tracked via `question:w10-4-dispatch-confirm`; NOT added here — test-only slice).
-const WEBHOOK_PROVIDER_CASES: [(WebhookProvider, &str); 11] = [
+/// crate-source order (`webhooks/types.rs:93`).
+/// Wire-literal set cross-checked against upstream `webhookprovider.py`
+/// (`WebhookProvider`) @ `b53a00c8` — exact literal-set match,
+/// verified 2026-12-26 (re-verify on any upstream sync).
+/// Upstream also keeps unrecognized values (`UnrecognizedStr`), so the
+/// `Unknown` fallback below mirrors upstream leniency.
+const WEBHOOK_PROVIDER_CASES: [(WebhookProvider, &str); 12] = [
     (WebhookProvider::Slack, "slack"),
     (WebhookProvider::Github, "github"),
     (WebhookProvider::Notion, "notion"),
@@ -379,6 +384,7 @@ const WEBHOOK_PROVIDER_CASES: [(WebhookProvider, &str); 11] = [
     (WebhookProvider::Ashby, "ashby"),
     (WebhookProvider::Whatsapp, "whatsapp"),
     (WebhookProvider::Rootly, "rootly"),
+    (WebhookProvider::GooglePubsub, "google_pubsub"),
     (WebhookProvider::Gitlab, "gitlab"),
     (WebhookProvider::Custom, "custom"),
 ];
@@ -387,7 +393,7 @@ const WEBHOOK_PROVIDER_CASES: [(WebhookProvider, &str); 11] = [
 fn webhook_provider_pins_round_trip() {
     assert_eq!(
         WEBHOOK_PROVIDER_CASES.len(),
-        11,
+        12,
         "the pin table must cover the whole enum"
     );
     for (variant, wire) in WEBHOOK_PROVIDER_CASES {
@@ -416,7 +422,7 @@ fn webhook_provider_pins_round_trip() {
 }
 
 /// Every (`variant`, wire) pair of `SignatureHashAlgorithm` (`mistral_workflows::webhooks`), in
-/// crate-source order (`webhooks/types.rs:118`).
+/// crate-source order (`webhooks/types.rs:121`).
 /// Wire-literal set cross-checked against upstream `webhooksignaturehashalgorithm.py`
 /// (`WebhookSignatureHashAlgorithm`) @ `b53a00c8` — exact literal-set match,
 /// verified 2026-12-26 (re-verify on any upstream sync).
@@ -461,7 +467,7 @@ fn signature_hash_algorithm_pins_round_trip() {
 }
 
 /// Every (`variant`, wire) pair of `SignatureEncoding` (`mistral_workflows::webhooks`), in
-/// crate-source order (`webhooks/types.rs:131`).
+/// crate-source order (`webhooks/types.rs:134`).
 /// Wire-literal set cross-checked against upstream `webhooksignatureencoding.py`
 /// (`WebhookSignatureEncoding`) @ `b53a00c8` — exact literal-set match,
 /// verified 2026-12-26 (re-verify on any upstream sync).
