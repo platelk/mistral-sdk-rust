@@ -91,6 +91,13 @@ pub use events::{
     TranscriptRole, TransportDisconnectReason, UnhandledToolEvent, UnknownVoiceAgentEvent,
     VoiceEvent, VoiceEventName, parse_voice_agent_event,
 };
+/// The typed voice-agent configuration wire models of `mistral-api`
+/// (w10-6 timeout tree, answer `answer:w10-6-voice-agent-timeout-tree`),
+/// re-exported so the `mistral-api <- mistral-voice-agents` DAG is preserved.
+pub use mistral_api::audio_config::{
+    AudioInactivityConfig, AudioSessionSttUpdate, AudioSessionTurnUpdate, AudioSttConfig,
+    AudioTurnConfig, AudioTurnDetectionConfig,
+};
 pub use session::{
     DeleteRemoteSession, EventHandler, EventSink, SessionHandle, TransportFactory,
     VoiceAgentSession,

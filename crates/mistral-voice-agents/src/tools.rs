@@ -183,14 +183,63 @@ pub struct GeneratedToolFiller {
     pub extra: Map<String, Value>,
 }
 
-/// A tool-call filler (`static` or `generated`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+/// A tool-call filler — the upstream per-tool open union over `static` and
+/// `generated` plus an unrecognized-tag fallback that preserves the raw
+/// payload (every upstream `*ToolFiller` variant set is exactly
+/// `{generated, static}` @ `b53a00c8`; w10-6, answer
+/// `answer:w10-6-voice-agent-timeout-tree`).
+#[derive(Clone, Debug, PartialEq)]
 pub enum ToolFiller {
     /// A fixed phrase.
     Static(StaticToolFiller),
     /// Model-generated.
     Generated(GeneratedToolFiller),
+    /// Any other `type` tag; the raw payload is preserved and re-serialised
+    /// unchanged (house lenient round-trip; upstream keeps the payload in
+    /// `Unknown*ToolFiller.raw`). A missing or non-string tag is an error,
+    /// like upstream's `parse_open_union`.
+    Unknown(Value),
+}
+
+impl Serialize for ToolFiller {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Self::Static(inner) => serialize_tagged(inner, "static", serializer),
+            Self::Generated(inner) => serialize_tagged(inner, "generated", serializer),
+            Self::Unknown(raw) => raw.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ToolFiller {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = Value::deserialize(deserializer)?;
+        let tag = value
+            .as_object()
+            .and_then(|obj| obj.get("type"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let Some(tag) = tag else {
+            return Err(serde::de::Error::custom(
+                "ToolFiller: expected a JSON object with a string \"type\" tag",
+            ));
+        };
+        match tag.as_str() {
+            "static" => serde_json::from_value(value)
+                .map(Self::Static)
+                .map_err(serde::de::Error::custom),
+            "generated" => serde_json::from_value(value)
+                .map(Self::Generated)
+                .map_err(serde::de::Error::custom),
+            _ => Ok(Self::Unknown(value)),
+        }
+    }
 }
 
 /// `HangUpTool` (`type: "hang_up"`).
@@ -318,7 +367,7 @@ where
     let mut value = serde_json::to_value(inner).map_err(serde::ser::Error::custom)?;
     let Some(obj) = value.as_object_mut() else {
         return Err(serde::ser::Error::custom(
-            "Destination variant must serialise to a JSON object",
+            "A tagged-union variant must serialise to a JSON object",
         ));
     };
     obj.insert("type".to_owned(), Value::String(tag.to_owned()));
