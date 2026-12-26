@@ -1,7 +1,7 @@
 # Automated parity audit — client-python vs mistral-sdk-rust
 
 - Python SDK: `mistralai/client-python` @ `b53a00c8` (`src/mistralai/client` + `src/mistralai/extra`)
-- Rust SDK: `mistral-sdk-rust` @ `03281b5` (`crates/*/src`)
+- Rust SDK: `mistral-sdk-rust` @ `9c05ba1` (`crates/*/src`)
 - Python routes: **311** (client + extra), Rust routes: **352**
 - Missing in Rust (`client/`): **0**, method mismatches: **0**, extra in Rust: 44, query-param drift: 173, unresolved Rust call sites: 0
 - Held by owner ruling (recorded in `HELD_ROUTES`, reported below, not gated): **1**
