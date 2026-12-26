@@ -1,9 +1,9 @@
 # Automated parity audit — client-python vs mistral-sdk-rust
 
 - Python SDK: `mistralai/client-python` @ `b53a00c8` (`src/mistralai/client` + `src/mistralai/extra`)
-- Rust SDK: `mistral-sdk-rust` @ `0c15c40` (`crates/*/src`)
-- Python routes: **311** (client + extra), Rust routes: **351**
-- Missing in Rust (`client/`): **0**, method mismatches: **1**, extra in Rust: 44, query-param drift: 173, unresolved Rust call sites: 0
+- Rust SDK: `mistral-sdk-rust` @ `03281b5` (`crates/*/src`)
+- Python routes: **311** (client + extra), Rust routes: **352**
+- Missing in Rust (`client/`): **0**, method mismatches: **0**, extra in Rust: 44, query-param drift: 173, unresolved Rust call sites: 0
 - Held by owner ruling (recorded in `HELD_ROUTES`, reported below, not gated): **1**
 - `extra/` backlog (W3-2..W3-5 scope, not gated): 0 routes
 
@@ -19,11 +19,9 @@ None.
 |---|---|---|---|---|---|
 | POST | /v1/api-keys/self-revoke | held_owner_t2 | plan seq 90079 | Owner T2 one-way door: irreversible server-side caller API-key revocation with zero internal consumer demand; requires Kevin's explicit Owner sign-off. CoS hold: answer:w10-7-self-revoke-ruling (plan seq 94511); queued in Kevin's Owner T2 decision batch. Do not implement without that ruling. | ['src/mistralai/client/api_keys.py::self_revoke'] |
 
-## Method mismatch (same path, different HTTP method) (1)
+## Method mismatch (same path, different HTTP method) (0)
 
-| path | python | rust | operations | files |
-|---|---|---|---|---|
-| /v1/observability/scorers/{} | DELETE | ['GET', 'PATCH'] | [] | ['src/mistralai/client/scorers.py::delete'] |
+None.
 
 ## extra/ backlog — Python extra routes not yet in Rust (W3-2..W3-5) (0)
 

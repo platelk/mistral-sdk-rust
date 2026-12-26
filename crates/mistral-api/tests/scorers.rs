@@ -1,5 +1,5 @@
 //! Acceptance tests for scorers (`GET/POST /v1/observability/scorers`,
-//! `GET/PATCH /v1/observability/scorers/{scorer_slug}`) against a stub
+//! `GET/PATCH/DELETE /v1/observability/scorers/{scorer_slug}`) against a stub
 //! server.
 //!
 //! Deterministic: zero backoff base, no sleeps, no network beyond the
@@ -183,6 +183,19 @@ async fn invalid_slugs_are_rejected_before_any_request() {
             ),
             "{err:?}"
         );
+        let err = scorers
+            .delete(bad, &RequestOptions::default())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::InvalidConfig {
+                    field: "scorer_slug"
+                }
+            ),
+            "{err:?}"
+        );
     }
     assert!(stub.requests().is_empty());
 }
@@ -217,6 +230,30 @@ async fn extra_keys_naming_typed_fields_are_rejected() {
         "{err:?}"
     );
     assert!(stub.requests().is_empty());
+}
+
+#[tokio::test]
+async fn delete_sends_delete_and_returns_unit_on_204() {
+    let stub = StubServer::start(vec![
+        Reply::bytes(204, Vec::new()),
+        Reply::bytes(204, Vec::new()),
+    ])
+    .await;
+    let client = client(&stub.base_url());
+    let scorers = client.scorers();
+    let opts = RequestOptions::default();
+
+    scorers.delete("s1", &opts).await.unwrap();
+    scorers.delete("sc 1", &opts).await.unwrap();
+    let reqs = stub.requests();
+    assert_eq!(reqs.len(), 2);
+    assert_eq!(reqs[0].method, "DELETE");
+    assert_eq!(reqs[0].path, "/v1/observability/scorers/s1");
+    assert!(reqs[0].body.is_none());
+    assert!(reqs[0].body_raw.is_empty());
+    assert_eq!(reqs[1].method, "DELETE");
+    assert_eq!(reqs[1].path, "/v1/observability/scorers/sc%201");
+    assert!(reqs[1].body.is_none());
 }
 
 #[tokio::test]
