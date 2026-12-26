@@ -145,11 +145,17 @@ def _py_def_blocks(text: str):
 # no FieldMetadata at all (plain body models like CreateTrigger) are still
 # recorded with empty sets so their defs do NOT fall back to the noisy
 # kwarg heuristic.
-MODEL_CLASS_RE = re.compile(r"^class (\w+)\(BaseModel\):", re.M)
+#
+# w10-11 tooling precision (plan seq 94941): the class regex tolerates
+# multi-line base lists (`class X(\n    BaseModel\n):` — 41 op models in
+# v3.9.0 hid from the model map, so their defs fell back to the kwarg
+# heuristic) and the request regex tolerates parenthesized builds
+# (`request = (models.X(...))` — 40 call sites).
+MODEL_CLASS_RE = re.compile(r"^class (\w+)\(\s*BaseModel\b[^)]*\):", re.M)
 MODEL_FIELD_RE = re.compile(r"^    (\w+): Annotated\[", re.M)
 MODEL_ALIAS_RE = re.compile(r"pydantic\.Field\(\s*alias=[\"']([^\"']+)[\"']")
 MODEL_KIND_RE = re.compile(r"FieldMetadata\(\s*(query|path|request)\s*=")
-REQUEST_MODEL_RE = re.compile(r"request = models\.(\w+)\s*\(")
+REQUEST_MODEL_RE = re.compile(r"\brequest\s*=\s*\(?\s*models\.(\w+)\s*\(")
 
 
 def _py_request_models(py_root: Path) -> dict[str, dict[str, set[str]]]:
@@ -401,12 +407,115 @@ def _split_args(s: str) -> list[str]:
     return out
 
 
+def _sanitize_rust_comments(text: str) -> str:
+    """Blank out Rust comments char-for-char (newlines and length preserved).
+
+    Doc comments (``///``, ``//!``) previously scanned as call sites: a doc
+    example's ``RawRequest::get("/v1/models")`` won first-wins route
+    registration and hid the real call sites' query params (w10-11 tooling
+    precision, plan seq 94941). Comment characters are replaced by spaces so
+    every position in the result maps 1:1 to the original text; string,
+    char and raw-string literals are copied through untouched so path
+    literals and ``//``-containing URLs still parse. Handles nested block
+    comments and raw strings with inner quotes (``r#"{"a":1}"#``).
+    """
+    out = list(text)
+    i, n = 0, len(text)
+    state = "normal"  # normal | line | block | str | char | raw
+    block_depth = 0
+    raw_hashes = 0
+    while i < n:
+        ch = text[i]
+        if state == "line":
+            if ch == "\n":
+                state = "normal"
+            else:
+                out[i] = " "
+            i += 1
+        elif state == "block":
+            if ch == "/" and i + 1 < n and text[i + 1] == "*":
+                out[i] = out[i + 1] = " "
+                block_depth += 1
+                i += 2
+            elif ch == "*" and i + 1 < n and text[i + 1] == "/":
+                out[i] = out[i + 1] = " "
+                block_depth -= 1
+                i += 2
+                if block_depth == 0:
+                    state = "normal"
+            else:
+                if ch != "\n":
+                    out[i] = " "
+                i += 1
+        elif state == "str":
+            if ch == "\\":
+                i += 2
+            elif ch == '"':
+                state = "normal"
+                i += 1
+            else:
+                i += 1
+        elif state == "char":
+            if ch == "\\":
+                i += 2
+            elif ch == "'":
+                state = "normal"
+                i += 1
+            else:
+                i += 1
+        elif state == "raw":
+            if ch == '"':
+                j, k = i + 1, 0
+                while k < raw_hashes and j < n and text[j] == "#":
+                    j += 1
+                    k += 1
+                if k == raw_hashes:
+                    state = "normal"
+                    i = j
+                else:
+                    i += 1
+            else:
+                i += 1
+        else:  # normal
+            nxt = text[i + 1] if i + 1 < n else ""
+            if ch == "/" and nxt == "/":
+                out[i] = out[i + 1] = " "
+                state = "line"
+                i += 2
+            elif ch == "/" and nxt == "*":
+                out[i] = out[i + 1] = " "
+                state = "block"
+                block_depth = 1
+                i += 2
+            elif ch == '"':
+                state = "str"
+                i += 1
+            elif ch == "'":
+                # char literal ('x', '\\n') vs lifetime/label ('a): only the
+                # former enters char state, so lifetimes never swallow code.
+                if nxt == "\\" or (i + 2 < n and text[i + 2] == "'"):
+                    state = "char"
+                i += 1
+            elif ch == "r" or (ch == "b" and nxt == "r"):
+                m = re.match(r"b?r(#*)\"", text[i:])
+                prev = text[i - 1] if i > 0 else ""
+                if m and not (prev.isalnum() or prev == "_"):
+                    raw_hashes = len(m.group(1))
+                    state = "raw"
+                    i += m.end()
+                else:
+                    i += 1
+            else:
+                i += 1
+    return "".join(out)
+
+
 def _crate_helpers(rust_root: Path) -> dict:
     """Map helper fn name -> (params, format literal, consts of its file), per crate."""
     helpers: dict[str, tuple[list[str], str, dict]] = {}
     files = sorted(rust_root.glob("crates/*/src/**/*.rs"))
     for f in files:
-        text = f.read_text(encoding="utf-8")
+        text = _sanitize_rust_comments(f.read_text(encoding="utf-8"))
         consts = dict(CONST_RE.findall(text))
         for m in FN_RE.finditer(text):
             name, params = m.group(1), m.group(2)
@@ -429,7 +538,7 @@ def extract_rust(rust_root: Path) -> tuple[dict, list[str]]:
     unresolved: list[str] = []
     helpers = _crate_helpers(rust_root)
     for f in sorted(rust_root.glob("crates/*/src/**/*.rs")):
-        text = f.read_text(encoding="utf-8")
+        text = _sanitize_rust_comments(f.read_text(encoding="utf-8"))
         consts = dict(CONST_RE.findall(text))
         # position-aware locals: let x = format!("...") / "..." / helper(...) / CONST
         lets: list[tuple[int, str, str]] = []
@@ -490,6 +599,10 @@ def extract_rust(rust_root: Path) -> tuple[dict, list[str]]:
                 if pname == "key":
                     key_param_names.add(fn_spans[j][0])
         CALL_HEAD_RE = re.compile(r"(?<![.\w])(?<!fn )(\w+)\s*\(")
+        fn_idx_by_name: dict[str, int] = {}
+        for i, (name, _fs, _fe) in enumerate(fn_spans):
+            fn_idx_by_name.setdefault(name, i)
+        query_helper_names = {fn_spans[i][0] for i in query_helper_idx}
 
         def _paren_end(start: int) -> int:
             """Absolute index just past the `)` closing the `(` at start."""
@@ -516,23 +629,29 @@ def extract_rust(rust_root: Path) -> tuple[dict, list[str]]:
             return len(text)
 
         # per span: literal keys passed to query-helper fns + wrapping calls
+        # + sequential helper calls (w10-11, plan seq 94941)
         literal_q: list[set[str]] = []
         wrap_calls: list[list[tuple[int, int, str]]] = []
+        seq_calls: list[list[tuple[int, int, int, str]]] = []
         for i, (_fname, fs, fe) in enumerate(fn_spans):
             window = text[fs:fe]
             lits: set[str] = set()
             wraps: list[tuple[int, int, str]] = []
+            seqs: list[tuple[int, int, int, str]] = []
             for cm in CALL_HEAD_RE.finditer(window):
                 callee = cm.group(1)
                 abs_open = fs + cm.end() - 1
                 abs_end = _paren_end(abs_open)
                 wraps.append((fs + cm.start(), abs_end, callee))
+                if callee in query_helper_names and callee != fn_spans[i][0]:
+                    seqs.append((fs + cm.start(), abs_open, abs_end, callee))
                 if callee in key_param_names and callee != fn_spans[i][0]:
                     argm = re.match(r'\s*[^,()]+?,\s*"([^"]+)"', window[cm.end():])
                     if argm:
                         lits.add(argm.group(1))
             literal_q.append(lits)
             wrap_calls.append(wraps)
+            seq_calls.append(seqs)
 
         def qparams_at(pos: int) -> list[str]:
             for i, (_fname, fs, fe) in enumerate(fn_spans):
@@ -542,6 +661,26 @@ def extract_rust(rust_root: Path) -> tuple[dict, list[str]]:
                         if cs < pos < ce:
                             for j, (oname, _, _) in enumerate(fn_spans):
                                 if oname == callee:
+                                    names |= direct_q[j] | literal_q[j]
+                    # (c) sequential helper reassignment (w10-11, plan seq
+                    # 94941): `let mut request = RawRequest::get(..)` followed
+                    # by `request = add_page_query(request, ..)` — the
+                    # RawRequest site sits BEFORE the helper call, so the
+                    # wrapping-call rule cannot see it. One level only: when
+                    # the site's result is bound to a local V and a later call
+                    # in the same fn passes V as first argument to a
+                    # query-helper fn, union that helper's query keys.
+                    vm = re.search(r"([A-Za-z_]\w*)\s*=\s*$",
+                                   text[max(0, pos - 120):pos])
+                    if vm:
+                        var = vm.group(1)
+                        for cs, abs_open, abs_end, callee in seq_calls[i]:
+                            if cs <= pos:
+                                continue
+                            first = text[abs_open + 1:abs_end]
+                            if re.match(r"\s*" + re.escape(var) + r"\s*[,)]", first):
+                                j = fn_idx_by_name.get(callee)
+                                if j is not None:
                                     names |= direct_q[j] | literal_q[j]
                     return sorted(names)
             start, end = fn_window(pos)
@@ -571,6 +710,11 @@ def extract_rust(rust_root: Path) -> tuple[dict, list[str]]:
                 "query": qparams, "path_params": path_params(raw_path),
                 "scope": "rust", "operations": [], "files": [],
             })
+            # w10-11 (plan seq 94941): union query keys across ALL call sites
+            # of the route instead of first-wins — a plain `list` site (or a
+            # doc example, pre-sanitizer) must not hide a `list_with` site's
+            # params.
+            routes[key]["query"] = sorted(set(routes[key]["query"]) | set(qparams))
             if f"{rel}:{line}" not in routes[key]["files"]:
                 routes[key]["files"].append(f"{rel}:{line}")
 
