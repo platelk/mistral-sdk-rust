@@ -452,6 +452,18 @@ pub struct SpanSearchQuery {
     pub cursor: Nullable<String>,
 }
 
+/// Optional query parameters for the span aggregate `*_with` methods
+/// ([`Spans::aggregate_with`], [`Spans::aggregate_span_evaluations_with`])
+/// (additive; Owner T2 ruling Q1=A, plan seq 96162); client-python sends
+/// `from`/`to` as query parameters on those POST routes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpanAggregateQuery {
+    /// Start of the time range, RFC 3339.
+    pub from: Nullable<String>,
+    /// End of the time range, RFC 3339.
+    pub to: Nullable<String>,
+}
+
 impl Spans<'_> {
     /// Searches spans (`POST /v1/observability/spans/search`).
     ///
@@ -508,14 +520,29 @@ impl Spans<'_> {
         req: &SpanAggregationRequest,
         opts: &RequestOptions,
     ) -> Result<Aggregation, Error> {
+        self.aggregate_with(req, &SpanAggregateQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Spans::aggregate`], with the optional `from`/`to` query
+    /// parameters that client-python sends on this route (additive; Owner
+    /// T2 ruling Q1=A, plan seq 96162). The request body is unchanged and
+    /// the plain method sends no query string.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Spans::aggregate`].
+    pub async fn aggregate_with(
+        &self,
+        req: &SpanAggregationRequest,
+        query: &SpanAggregateQuery,
+        opts: &RequestOptions,
+    ) -> Result<Aggregation, Error> {
         let body = build_body(req, &req.extra, &AGGREGATE_TYPED_KEYS)?;
-        let response = self
-            .client
-            .send(
-                RawRequest::post_json(format!("{PATH}/aggregate"), body),
-                opts,
-            )
-            .await?;
+        let mut request = RawRequest::post_json(format!("{PATH}/aggregate"), body);
+        request = nullable_query(request, "from", &query.from);
+        request = nullable_query(request, "to", &query.to);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
@@ -530,14 +557,29 @@ impl Spans<'_> {
         req: &SpanAggregationRequest,
         opts: &RequestOptions,
     ) -> Result<Aggregation, Error> {
+        self.aggregate_span_evaluations_with(req, &SpanAggregateQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Spans::aggregate_span_evaluations`], with the optional
+    /// `from`/`to` query parameters that client-python sends on this route
+    /// (additive; Owner T2 ruling Q1=A, plan seq 96162). The request body
+    /// is unchanged and the plain method sends no query string.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Spans::aggregate_span_evaluations`].
+    pub async fn aggregate_span_evaluations_with(
+        &self,
+        req: &SpanAggregationRequest,
+        query: &SpanAggregateQuery,
+        opts: &RequestOptions,
+    ) -> Result<Aggregation, Error> {
         let body = build_body(req, &req.extra, &AGGREGATE_TYPED_KEYS)?;
-        let response = self
-            .client
-            .send(
-                RawRequest::post_json(format!("{PATH}/evaluations/aggregate"), body),
-                opts,
-            )
-            .await?;
+        let mut request = RawRequest::post_json(format!("{PATH}/evaluations/aggregate"), body);
+        request = nullable_query(request, "from", &query.from);
+        request = nullable_query(request, "to", &query.to);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
