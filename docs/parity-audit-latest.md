@@ -1,9 +1,9 @@
 # Automated parity audit — client-python vs mistral-sdk-rust
 
 - Python SDK: `mistralai/client-python` @ `b53a00c8` (`src/mistralai/client` + `src/mistralai/extra`)
-- Rust SDK: `mistral-sdk-rust` @ `affc3fc` (`crates/*/src`)
+- Rust SDK: `mistral-sdk-rust` @ `9aed555` (`crates/*/src`)
 - Python routes: **311** (client + extra), Rust routes: **352**
-- Missing in Rust (`client/`): **0**, method mismatches: **0**, extra in Rust: 44, query-param drift: 23, unresolved Rust call sites: 0
+- Missing in Rust (`client/`): **0**, method mismatches: **0**, extra in Rust: 44, query-param drift: 13, unresolved Rust call sites: 0
 - Held by owner ruling (recorded in `HELD_ROUTES`, reported below, not gated): **1**
 - `extra/` backlog (W3-2..W3-5 scope, not gated): 0 routes
 
@@ -76,20 +76,10 @@ None.
 | POST | /v1/audio/workers/registration-token | ['crates/mistral-voice-agents/src/worker.rs:143'] |
 | GET | /v1/workflows/workers/whoami | ['crates/mistral-workflows/src/whoami.rs:65'] |
 
-## Query-param drift (same route, different query params) (23)
+## Query-param drift (same route, different query params) (13)
 
 | method | path | scope | python_only | rust_only | files |
 |---|---|---|---|---|---|
-| GET | /v1/agents/{} | client | ['agent_version'] | [] | ['src/mistralai/client/beta_agents.py::get'] |
-| GET | /v1/agents/{}/versions | client | ['page', 'page_size'] | [] | ['src/mistralai/client/beta_agents.py::list_versions'] |
-| GET | /v1/observability/logs/fields/{}/options | client | ['from', 'to'] | [] | ['src/mistralai/client/logs.py::fetch_options'] |
-| GET | /v1/observability/spans/evaluations/fields/{}/options | client | ['from', 'to'] | [] | ['src/mistralai/client/spans.py::fetch_span_eval_field_options'] |
-| GET | /v1/observability/spans/fields/{}/options | client | ['from', 'to'] | [] | ['src/mistralai/client/spans.py::fetch_span_field_options'] |
-| GET | /v1/observability/traces/fields/{}/options | client | ['from', 'to'] | [] | ['src/mistralai/client/traces.py::fetch_options'] |
-| GET | /v1/observability/traces/{}/spans | client | ['cursor', 'from', 'page_size', 'to'] | [] | ['src/mistralai/client/traces.py::get_trace_spans'] |
-| GET | /v1/observability/traces/{}/spans/{} | client | ['from', 'to'] | [] | ['src/mistralai/client/traces.py::get_span_by_id'] |
-| GET | /v1/users/me/workspaces | client | ['organization_id'] | [] | ['src/mistralai/client/users.py::list_workspaces'] |
-| GET | /v1/workflows | client | ['sort_by'] | [] | ['src/mistralai/client/workflows.py::get_workflows'] |
 | GET | /v1/workflows/events/stream | client | [] | ['last_event_id'] | ['src/mistralai/client/events.py::get_stream_events', 'src/mistralai/client/workflows_events.py::get_stream_events'] |
 | POST | /v1/observability/evaluation-runs_v2/search | client | ['page', 'page_size'] | [] | ['src/mistralai/client/evaluations_runs.py::search_all'] |
 | POST | /v1/observability/evaluation-runs_v2/{}/records/search | client | ['page', 'page_size'] | [] | ['src/mistralai/client/evaluations_records.py::search'] |
