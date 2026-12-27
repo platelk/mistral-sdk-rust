@@ -18,7 +18,8 @@
 use std::time::Duration;
 
 use mistral_api::traces::{
-    AggregationRequest, Trace, TraceOptionsQuery, TraceSearchRequest, TraceSpansQuery,
+    AggregationRequest, Trace, TraceAggregateQuery, TraceOptionsQuery, TraceSearchQuery,
+    TraceSearchRequest, TraceSpansQuery,
 };
 use mistral_api::{ApiKey, Client, Error, Nullable, RequestOptions, RetryPolicy};
 use mistral_test_support::{Reply, StubServer};
@@ -319,4 +320,75 @@ async fn with_variants_send_the_additive_query_params() {
         reqs[3].path,
         "/v1/observability/traces/fields/service_name/options"
     );
+}
+
+#[tokio::test]
+async fn search_and_aggregate_with_send_the_additive_query_params() {
+    let stub = StubServer::start(vec![
+        Reply::json(200, json!({"traces": {"results": []}})),
+        Reply::json(200, json!({"traces": {"results": []}})),
+        Reply::json(200, json!({"data": []})),
+        Reply::json(200, json!({"data": []})),
+    ])
+    .await;
+    let client = client(&stub.base_url());
+    let opts = RequestOptions::default();
+    let traces = client.traces();
+
+    let search_query = TraceSearchQuery {
+        from: Nullable::Value("2026-01-01T00:00:00Z".to_owned()),
+        to: Nullable::Value("2026-01-02T00:00:00Z".to_owned()),
+        page_size: Some(25),
+        cursor: Nullable::Value("c1".to_owned()),
+    };
+    traces
+        .search_with(&TraceSearchRequest::default(), &search_query, &opts)
+        .await
+        .unwrap();
+    // The plain method still sends no query string (backward compatible).
+    traces
+        .search(&TraceSearchRequest::default(), &opts)
+        .await
+        .unwrap();
+
+    let aggregate_query = TraceAggregateQuery {
+        from: Nullable::Value("2026-01-01T00:00:00Z".to_owned()),
+        to: Nullable::Value("2026-01-02T00:00:00Z".to_owned()),
+    };
+    traces
+        .aggregate_with(&AggregationRequest::default(), &aggregate_query, &opts)
+        .await
+        .unwrap();
+    traces
+        .aggregate(&AggregationRequest::default(), &opts)
+        .await
+        .unwrap();
+
+    let reqs = stub.requests();
+    let search_path = &reqs[0].path;
+    assert!(search_path.starts_with("/v1/observability/traces/search?"));
+    for pair in [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+        "page_size=25",
+        "cursor=c1",
+    ] {
+        assert!(
+            search_path.contains(pair),
+            "missing {pair} in {search_path}"
+        );
+    }
+    assert_eq!(reqs[1].path, "/v1/observability/traces/search");
+    let aggregate_path = &reqs[2].path;
+    assert!(aggregate_path.starts_with("/v1/observability/traces/aggregate?"));
+    for pair in [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+    ] {
+        assert!(
+            aggregate_path.contains(pair),
+            "missing {pair} in {aggregate_path}"
+        );
+    }
+    assert_eq!(reqs[3].path, "/v1/observability/traces/aggregate");
 }

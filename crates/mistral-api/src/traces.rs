@@ -359,6 +359,33 @@ pub struct TraceSpansQuery {
     pub to: Nullable<String>,
 }
 
+/// Optional query parameters for [`Traces::search_with`] (additive;
+/// Owner T2 ruling Q1=A, plan seq 96162); client-python sends
+/// `from`/`to`/`page_size`/`cursor` as query parameters on
+/// `POST /v1/observability/traces/search`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TraceSearchQuery {
+    /// Start of the time range, RFC 3339.
+    pub from: Nullable<String>,
+    /// End of the time range, RFC 3339.
+    pub to: Nullable<String>,
+    /// Maximum number of traces to return.
+    pub page_size: Option<u32>,
+    /// The pagination cursor.
+    pub cursor: Nullable<String>,
+}
+
+/// Optional query parameters for [`Traces::aggregate_with`] (additive;
+/// Owner T2 ruling Q1=A, plan seq 96162); client-python sends `from`/`to`
+/// as query parameters on `POST /v1/observability/traces/aggregate`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TraceAggregateQuery {
+    /// Start of the time range, RFC 3339.
+    pub from: Nullable<String>,
+    /// End of the time range, RFC 3339.
+    pub to: Nullable<String>,
+}
+
 impl Traces<'_> {
     /// Searches traces (`POST /v1/observability/traces/search`).
     ///
@@ -374,11 +401,34 @@ impl Traces<'_> {
         req: &TraceSearchRequest,
         opts: &RequestOptions,
     ) -> Result<GetTraces, Error> {
+        self.search_with(req, &TraceSearchQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Traces::search`], with the optional
+    /// `from`/`to`/`page_size`/`cursor` query parameters that
+    /// client-python sends on this route (additive; Owner T2 ruling
+    /// Q1=A, plan seq 96162). The request body is unchanged and the
+    /// plain method sends no query string.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Traces::search`].
+    pub async fn search_with(
+        &self,
+        req: &TraceSearchRequest,
+        query: &TraceSearchQuery,
+        opts: &RequestOptions,
+    ) -> Result<GetTraces, Error> {
         let body = build_body(req, &req.extra, &SEARCH_TYPED_KEYS)?;
-        let response = self
-            .client
-            .send(RawRequest::post_json(format!("{PATH}/search"), body), opts)
-            .await?;
+        let mut request = RawRequest::post_json(format!("{PATH}/search"), body);
+        request = nullable_query(request, "from", &query.from);
+        request = nullable_query(request, "to", &query.to);
+        if let Some(page_size) = query.page_size {
+            request = request.query("page_size", page_size.to_string());
+        }
+        request = nullable_query(request, "cursor", &query.cursor);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
@@ -392,14 +442,29 @@ impl Traces<'_> {
         req: &AggregationRequest,
         opts: &RequestOptions,
     ) -> Result<Aggregation, Error> {
+        self.aggregate_with(req, &TraceAggregateQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Traces::aggregate`], with the optional `from`/`to` query
+    /// parameters that client-python sends on this route (additive;
+    /// Owner T2 ruling Q1=A, plan seq 96162). The request body is
+    /// unchanged and the plain method sends no query string.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Traces::aggregate`].
+    pub async fn aggregate_with(
+        &self,
+        req: &AggregationRequest,
+        query: &TraceAggregateQuery,
+        opts: &RequestOptions,
+    ) -> Result<Aggregation, Error> {
         let body = build_body(req, &req.extra, &AGGREGATE_TYPED_KEYS)?;
-        let response = self
-            .client
-            .send(
-                RawRequest::post_json(format!("{PATH}/aggregate"), body),
-                opts,
-            )
-            .await?;
+        let mut request = RawRequest::post_json(format!("{PATH}/aggregate"), body);
+        request = nullable_query(request, "from", &query.from);
+        request = nullable_query(request, "to", &query.to);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
