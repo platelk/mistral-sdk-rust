@@ -689,8 +689,7 @@ impl Spans<'_> {
         opts: &RequestOptions,
     ) -> Result<GetSpanEvaluationFieldOptions, Error> {
         let field = encode_segment(field_name, "field_name")?;
-        let mut request =
-            RawRequest::get(format!("{PATH}/evaluations/fields/{field}/options"));
+        let mut request = RawRequest::get(format!("{PATH}/evaluations/fields/{field}/options"));
         request = nullable_query(request, "from", &query.from);
         request = nullable_query(request, "to", &query.to);
         let response = self.client.send(request, opts).await?;

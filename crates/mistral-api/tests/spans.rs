@@ -19,8 +19,7 @@
 use std::time::Duration;
 
 use mistral_api::spans::{
-    PipelineResultsSearchRequest, Span, SpanAggregationRequest, SpanOptionsQuery,
-    SpanSearchRequest,
+    PipelineResultsSearchRequest, Span, SpanAggregationRequest, SpanOptionsQuery, SpanSearchRequest,
 };
 use mistral_api::{ApiKey, Client, Error, Nullable, RequestOptions, RetryPolicy};
 use mistral_test_support::{Reply, StubServer};
@@ -340,20 +339,30 @@ async fn field_options_with_variants_send_the_additive_query_params() {
         .await
         .unwrap();
     // The plain methods still send no query string (backward compatible).
-    spans.fetch_span_field_options("span_name", &opts).await.unwrap();
-    spans.fetch_span_eval_field_options("score", &opts).await.unwrap();
+    spans
+        .fetch_span_field_options("span_name", &opts)
+        .await
+        .unwrap();
+    spans
+        .fetch_span_eval_field_options("score", &opts)
+        .await
+        .unwrap();
 
     let reqs = stub.requests();
     let field_path = &reqs[0].path;
     assert!(field_path.starts_with("/v1/observability/spans/fields/span_name/options?"));
-    for pair in ["from=2026-01-01T00%3A00%3A00Z", "to=2026-01-02T00%3A00%3A00Z"] {
+    for pair in [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+    ] {
         assert!(field_path.contains(pair), "missing {pair} in {field_path}");
     }
     let eval_path = &reqs[1].path;
-    assert!(
-        eval_path.starts_with("/v1/observability/spans/evaluations/fields/score/options?")
-    );
-    for pair in ["from=2026-01-01T00%3A00%3A00Z", "to=2026-01-02T00%3A00%3A00Z"] {
+    assert!(eval_path.starts_with("/v1/observability/spans/evaluations/fields/score/options?"));
+    for pair in [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+    ] {
         assert!(eval_path.contains(pair), "missing {pair} in {eval_path}");
     }
     assert_eq!(

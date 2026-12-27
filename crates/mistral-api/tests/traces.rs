@@ -251,7 +251,10 @@ async fn with_variants_send_the_additive_query_params() {
     let stub = StubServer::start(vec![
         Reply::json(200, json!({"options": ["a"]})),
         Reply::json(200, json!({"span_id": "s1", "trace_id": "t1"})),
-        Reply::json(200, json!({"spans": {"results": [], "next": null, "cursor": null}})),
+        Reply::json(
+            200,
+            json!({"spans": {"results": [], "next": null, "cursor": null}}),
+        ),
         Reply::json(200, json!({"options": ["a"]})),
     ])
     .await;
@@ -288,15 +291,22 @@ async fn with_variants_send_the_additive_query_params() {
 
     let reqs = stub.requests();
     let options_path = &reqs[0].path;
-    assert!(
-        options_path.starts_with("/v1/observability/traces/fields/service_name/options?")
-    );
-    for pair in ["from=2026-01-01T00%3A00%3A00Z", "to=2026-01-02T00%3A00%3A00Z"] {
-        assert!(options_path.contains(pair), "missing {pair} in {options_path}");
+    assert!(options_path.starts_with("/v1/observability/traces/fields/service_name/options?"));
+    for pair in [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+    ] {
+        assert!(
+            options_path.contains(pair),
+            "missing {pair} in {options_path}"
+        );
     }
     let span_path = &reqs[1].path;
     assert!(span_path.starts_with("/v1/observability/traces/t1/spans/s1?"));
-    for pair in ["from=2026-01-01T00%3A00%3A00Z", "to=2026-01-02T00%3A00%3A00Z"] {
+    for pair in [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+    ] {
         assert!(span_path.contains(pair), "missing {pair} in {span_path}");
     }
     let spans_path = &reqs[2].path;

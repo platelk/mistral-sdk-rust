@@ -190,7 +190,10 @@ async fn fetch_options_with_sends_the_additive_query_params() {
     let reqs = stub.requests();
     let path = &reqs[0].path;
     assert!(path.starts_with("/v1/observability/logs/fields/severity_text/options?"));
-    for pair in ["from=2026-01-01T00%3A00%3A00Z", "to=2026-01-02T00%3A00%3A00Z"] {
+    for pair in [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+    ] {
         assert!(path.contains(pair), "missing {pair} in {path}");
     }
     assert_eq!(
