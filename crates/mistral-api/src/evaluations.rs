@@ -778,6 +778,22 @@ pub struct RecordsResponse {
     pub extra: Map<String, Value>,
 }
 
+/// The page query of the POST run/records search routes
+/// (`POST /v1/observability/evaluations_v2/{evaluation_slug}/runs/search`,
+/// `POST /v1/observability/evaluation-runs_v2/search`,
+/// `POST /v1/observability/evaluation-runs_v2/{run_id}/records/search`),
+/// additive since wave 10 (Owner T2 ruling Q1=A, plan seq 96162);
+/// client-python sends `page_size`/`page` as query parameters on them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PageQuery {
+    /// The page size.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_size: Option<u32>,
+    /// The 1-based page number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<u32>,
+}
+
 /// Appends the optional query pairs of a paginated list.
 fn add_page_query(request: RawRequest, page_size: Option<u32>, page: Option<u32>) -> RawRequest {
     let mut request = request;
@@ -1016,15 +1032,32 @@ impl Evaluations<'_> {
         req: &RunSearchRequest,
         opts: &RequestOptions,
     ) -> Result<RunsResponse, Error> {
+        self.search_runs_with(evaluation_slug, req, &PageQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Evaluations::search_runs`], with the optional
+    /// `page_size`/`page` query parameters that client-python sends on
+    /// this route (additive; Owner T2 ruling Q1=A, plan seq 96162). The
+    /// request body is unchanged and the plain method sends no query
+    /// string.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Evaluations::search_runs`].
+    pub async fn search_runs_with(
+        &self,
+        evaluation_slug: &str,
+        req: &RunSearchRequest,
+        query: &PageQuery,
+        opts: &RequestOptions,
+    ) -> Result<RunsResponse, Error> {
         let slug = encode_segment(evaluation_slug, "evaluation_slug")?;
         let body = build_body(req, &req.extra, &RUN_SEARCH_TYPED_KEYS)?;
-        let response = self
-            .client
-            .send(
-                RawRequest::post_json(format!("{EVALUATIONS_PATH}/{slug}/runs/search"), body),
-                opts,
-            )
-            .await?;
+        let mut request =
+            RawRequest::post_json(format!("{EVALUATIONS_PATH}/{slug}/runs/search"), body);
+        request = add_page_query(request, query.page_size, query.page);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
@@ -1076,14 +1109,29 @@ impl Evaluations<'_> {
         req: &RunSearchRequest,
         opts: &RequestOptions,
     ) -> Result<RunsResponse, Error> {
+        self.search_all_runs_with(req, &PageQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Evaluations::search_all_runs`], with the optional
+    /// `page_size`/`page` query parameters that client-python sends on
+    /// this route (additive; Owner T2 ruling Q1=A, plan seq 96162). The
+    /// request body is unchanged and the plain method sends no query
+    /// string.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Evaluations::search_all_runs`].
+    pub async fn search_all_runs_with(
+        &self,
+        req: &RunSearchRequest,
+        query: &PageQuery,
+        opts: &RequestOptions,
+    ) -> Result<RunsResponse, Error> {
         let body = build_body(req, &req.extra, &RUN_SEARCH_TYPED_KEYS)?;
-        let response = self
-            .client
-            .send(
-                RawRequest::post_json(format!("{RUNS_PATH}/search"), body),
-                opts,
-            )
-            .await?;
+        let mut request = RawRequest::post_json(format!("{RUNS_PATH}/search"), body);
+        request = add_page_query(request, query.page_size, query.page);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
@@ -1196,15 +1244,31 @@ impl Evaluations<'_> {
         req: &RecordSearchRequest,
         opts: &RequestOptions,
     ) -> Result<RecordsResponse, Error> {
+        self.search_run_records_with(run_id, req, &PageQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Evaluations::search_run_records`], with the optional
+    /// `page_size`/`page` query parameters that client-python sends on
+    /// this route (additive; Owner T2 ruling Q1=A, plan seq 96162). The
+    /// request body is unchanged and the plain method sends no query
+    /// string.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Evaluations::search_run_records`].
+    pub async fn search_run_records_with(
+        &self,
+        run_id: &str,
+        req: &RecordSearchRequest,
+        query: &PageQuery,
+        opts: &RequestOptions,
+    ) -> Result<RecordsResponse, Error> {
         let id = encode_segment(run_id, "run_id")?;
         let body = build_body(req, &req.extra, &RECORD_SEARCH_TYPED_KEYS)?;
-        let response = self
-            .client
-            .send(
-                RawRequest::post_json(format!("{RUNS_PATH}/{id}/records/search"), body),
-                opts,
-            )
-            .await?;
+        let mut request = RawRequest::post_json(format!("{RUNS_PATH}/{id}/records/search"), body);
+        request = add_page_query(request, query.page_size, query.page);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 }
