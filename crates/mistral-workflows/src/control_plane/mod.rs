@@ -33,7 +33,7 @@ pub use types::{
     WorkflowExecutionStatus, WorkflowExecutionSyncResponse, WorkflowGetResponse,
     WorkflowListResponse, WorkflowMetadata, WorkflowOrder, WorkflowRegistration,
     WorkflowRegistrationGetResponse, WorkflowRegistrationListResponse,
-    WorkflowRegistrationWithWorkerStatus, WorkflowTagsAddRequest, WorkflowType,
+    WorkflowRegistrationWithWorkerStatus, WorkflowSortBy, WorkflowTagsAddRequest, WorkflowType,
     WorkflowUnarchiveResponse, WorkflowUpdateRequest, WorkflowUpdateResponse,
     WorkflowWithWorkerStatus,
 };
@@ -198,6 +198,9 @@ fn list_query(mut request: RawRequest, query: &ListWorkflows) -> RawRequest {
         request = request.query("active_only", active_only.to_string());
     }
     request = nullable_query(request, "search", &query.search);
+    if let Some(sort_by) = &query.sort_by {
+        request = request.query("sort_by", sort_by.as_str());
+    }
     request
 }
 

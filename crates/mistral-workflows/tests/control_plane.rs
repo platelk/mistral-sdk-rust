@@ -21,8 +21,8 @@ use mistral_test_support::{Reply, StubServer};
 use mistral_workflows::control_plane::{
     DeploymentStatus, ExecuteWorkflowResponse, GetRegistration, ListRegistrations, ListWorkflows,
     WorkflowBulkArchiveRequest, WorkflowBulkUnarchiveRequest, WorkflowExecutionRequest,
-    WorkflowExecutionStatus, WorkflowOrder, WorkflowTagsAddRequest, WorkflowUpdateRequest,
-    Workflows,
+    WorkflowExecutionStatus, WorkflowOrder, WorkflowSortBy, WorkflowTagsAddRequest,
+    WorkflowUpdateRequest, Workflows,
 };
 use serde_json::{Value, json};
 
@@ -89,6 +89,7 @@ async fn list_sends_the_full_query_and_decodes_the_page() {
         limit: Some(10),
         active_only: Some(true),
         search: Nullable::Value("hello".to_owned()),
+        sort_by: Some(WorkflowSortBy::DisplayName),
     };
     let page = workflows(&stub.base_url())
         .list(&query, &RequestOptions::default())
@@ -121,6 +122,7 @@ async fn list_sends_the_full_query_and_decodes_the_page() {
         "limit=10",
         "active_only=true",
         "search=hello",
+        "sort_by=display_name",
     ] {
         assert!(path.contains(pair), "missing {pair} in {path}");
     }

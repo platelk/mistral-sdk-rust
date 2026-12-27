@@ -125,6 +125,21 @@ wire_string!(
     Desc => "desc",
 );
 
+/// The `sort_by` field of `GET /v1/workflows` (Python
+/// `Literal["display_name"]`; additive since wave 10, plan seq 95385).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorkflowSortBy {
+    /// `"display_name"`.
+    DisplayName,
+    /// Any other value, kept as is.
+    Unknown(String),
+}
+
+wire_string!(
+    WorkflowSortBy,
+    DisplayName => "display_name",
+);
+
 /// The metadata of a workflow (`WorkflowMetadata`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorkflowMetadata {
@@ -591,6 +606,9 @@ pub struct ListWorkflows {
     pub active_only: Option<bool>,
     /// Fuzzy search over workflow name, display name, description, or ID.
     pub search: Nullable<String>,
+    /// Sort field (Python `sort_by`, `Literal["display_name"]`; additive
+    /// since wave 10, plan seq 95385).
+    pub sort_by: Option<WorkflowSortBy>,
 }
 
 /// The query of `GET /v1/workflows/registrations`.
