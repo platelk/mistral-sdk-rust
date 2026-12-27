@@ -19,7 +19,7 @@
 use std::time::Duration;
 
 use mistral_api::spans::{
-    PipelineResultsSearchRequest, Span, SpanAggregationRequest, SpanSearchRequest,
+    PipelineResultsSearchRequest, Span, SpanAggregationRequest, SpanOptionsQuery, SpanSearchRequest,
 };
 use mistral_api::{ApiKey, Client, Error, Nullable, RequestOptions, RetryPolicy};
 use mistral_test_support::{Reply, StubServer};
@@ -311,4 +311,66 @@ async fn span_round_trips_through_serde() {
     assert_eq!(encoded["status_code"], json!("weird-status"));
     assert_eq!(encoded["weird"], json!([1]));
     let _: Value = encoded;
+}
+
+#[tokio::test]
+async fn field_options_with_variants_send_the_additive_query_params() {
+    let stub = StubServer::start(vec![
+        Reply::json(200, json!({"options": ["a"]})),
+        Reply::json(200, json!({"options": ["b"]})),
+        Reply::json(200, json!({"options": ["a"]})),
+        Reply::json(200, json!({"options": ["b"]})),
+    ])
+    .await;
+    let client = client(&stub.base_url());
+    let opts = RequestOptions::default();
+    let spans = client.spans();
+
+    let query = SpanOptionsQuery {
+        from: Nullable::Value("2026-01-01T00:00:00Z".to_owned()),
+        to: Nullable::Value("2026-01-02T00:00:00Z".to_owned()),
+    };
+    spans
+        .fetch_span_field_options_with("span_name", &query, &opts)
+        .await
+        .unwrap();
+    spans
+        .fetch_span_eval_field_options_with("score", &query, &opts)
+        .await
+        .unwrap();
+    // The plain methods still send no query string (backward compatible).
+    spans
+        .fetch_span_field_options("span_name", &opts)
+        .await
+        .unwrap();
+    spans
+        .fetch_span_eval_field_options("score", &opts)
+        .await
+        .unwrap();
+
+    let reqs = stub.requests();
+    let field_path = &reqs[0].path;
+    assert!(field_path.starts_with("/v1/observability/spans/fields/span_name/options?"));
+    for pair in [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+    ] {
+        assert!(field_path.contains(pair), "missing {pair} in {field_path}");
+    }
+    let eval_path = &reqs[1].path;
+    assert!(eval_path.starts_with("/v1/observability/spans/evaluations/fields/score/options?"));
+    for pair in [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+    ] {
+        assert!(eval_path.contains(pair), "missing {pair} in {eval_path}");
+    }
+    assert_eq!(
+        reqs[2].path,
+        "/v1/observability/spans/fields/span_name/options"
+    );
+    assert_eq!(
+        reqs[3].path,
+        "/v1/observability/spans/evaluations/fields/score/options"
+    );
 }

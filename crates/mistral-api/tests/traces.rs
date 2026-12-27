@@ -17,7 +17,9 @@
 
 use std::time::Duration;
 
-use mistral_api::traces::{AggregationRequest, Trace, TraceSearchRequest};
+use mistral_api::traces::{
+    AggregationRequest, Trace, TraceOptionsQuery, TraceSearchRequest, TraceSpansQuery,
+};
 use mistral_api::{ApiKey, Client, Error, Nullable, RequestOptions, RetryPolicy};
 use mistral_test_support::{Reply, StubServer};
 use serde_json::{Map, Value, json};
@@ -242,4 +244,79 @@ async fn trace_round_trips_through_serde() {
     assert_eq!(encoded["status_code"], json!("weird-status"));
     assert_eq!(encoded["weird"], json!([1]));
     let _: Value = encoded;
+}
+
+#[tokio::test]
+async fn with_variants_send_the_additive_query_params() {
+    let stub = StubServer::start(vec![
+        Reply::json(200, json!({"options": ["a"]})),
+        Reply::json(200, json!({"span_id": "s1", "trace_id": "t1"})),
+        Reply::json(
+            200,
+            json!({"spans": {"results": [], "next": null, "cursor": null}}),
+        ),
+        Reply::json(200, json!({"options": ["a"]})),
+    ])
+    .await;
+    let client = client(&stub.base_url());
+    let opts = RequestOptions::default();
+    let traces = client.traces();
+
+    let options_query = TraceOptionsQuery {
+        from: Nullable::Value("2026-01-01T00:00:00Z".to_owned()),
+        to: Nullable::Value("2026-01-02T00:00:00Z".to_owned()),
+    };
+    traces
+        .fetch_options_with("service_name", &options_query, &opts)
+        .await
+        .unwrap();
+    traces
+        .get_span_by_id_with("t1", "s1", &options_query, &opts)
+        .await
+        .unwrap();
+
+    let spans_query = TraceSpansQuery {
+        cursor: Nullable::Value("c1".to_owned()),
+        from: Nullable::Value("2026-01-01T00:00:00Z".to_owned()),
+        page_size: Some(25),
+        to: Nullable::Absent,
+    };
+    traces
+        .get_trace_spans_with("t1", &spans_query, &opts)
+        .await
+        .unwrap();
+
+    // The plain methods still send no query string (backward compatible).
+    traces.fetch_options("service_name", &opts).await.unwrap();
+
+    let reqs = stub.requests();
+    let options_path = &reqs[0].path;
+    assert!(options_path.starts_with("/v1/observability/traces/fields/service_name/options?"));
+    for pair in [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+    ] {
+        assert!(
+            options_path.contains(pair),
+            "missing {pair} in {options_path}"
+        );
+    }
+    let span_path = &reqs[1].path;
+    assert!(span_path.starts_with("/v1/observability/traces/t1/spans/s1?"));
+    for pair in [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+    ] {
+        assert!(span_path.contains(pair), "missing {pair} in {span_path}");
+    }
+    let spans_path = &reqs[2].path;
+    assert!(spans_path.starts_with("/v1/observability/traces/t1/spans?"));
+    for pair in ["cursor=c1", "from=2026-01-01T00%3A00%3A00Z", "page_size=25"] {
+        assert!(spans_path.contains(pair), "missing {pair} in {spans_path}");
+    }
+    assert!(!spans_path.contains("to="));
+    assert_eq!(
+        reqs[3].path,
+        "/v1/observability/traces/fields/service_name/options"
+    );
 }

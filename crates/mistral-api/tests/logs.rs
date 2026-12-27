@@ -17,7 +17,7 @@
 
 use std::time::Duration;
 
-use mistral_api::logs::{Log, LogSearchRequest, Order};
+use mistral_api::logs::{Log, LogOptionsQuery, LogSearchRequest, Order};
 use mistral_api::{ApiKey, Client, Error, Nullable, RequestOptions, RetryPolicy};
 use mistral_test_support::{Reply, StubServer};
 use serde_json::{Map, Value, json};
@@ -164,4 +164,40 @@ async fn log_round_trips_through_serde() {
     assert_eq!(encoded["severity_text"], json!("weird-sev"));
     assert_eq!(encoded["weird"], json!([1]));
     let _: Value = encoded;
+}
+
+#[tokio::test]
+async fn fetch_options_with_sends_the_additive_query_params() {
+    let stub = StubServer::start(vec![
+        Reply::json(200, json!({"options": ["INFO"]})),
+        Reply::json(200, json!({"options": ["INFO"]})),
+    ])
+    .await;
+    let client = client(&stub.base_url());
+    let opts = RequestOptions::default();
+    let logs = client.logs();
+
+    let query = LogOptionsQuery {
+        from: Nullable::Value("2026-01-01T00:00:00Z".to_owned()),
+        to: Nullable::Value("2026-01-02T00:00:00Z".to_owned()),
+    };
+    logs.fetch_options_with("severity_text", &query, &opts)
+        .await
+        .unwrap();
+    // The plain method still sends no query string (backward compatible).
+    logs.fetch_options("severity_text", &opts).await.unwrap();
+
+    let reqs = stub.requests();
+    let path = &reqs[0].path;
+    assert!(path.starts_with("/v1/observability/logs/fields/severity_text/options?"));
+    for pair in [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+    ] {
+        assert!(path.contains(pair), "missing {pair} in {path}");
+    }
+    assert_eq!(
+        reqs[1].path,
+        "/v1/observability/logs/fields/severity_text/options"
+    );
 }
