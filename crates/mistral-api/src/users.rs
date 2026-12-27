@@ -43,6 +43,10 @@ pub struct ListUsersQuery {
     pub offset: Option<i64>,
     /// The maximum number of entries to return.
     pub limit: Option<i64>,
+    /// Filter by organization id. Sent only by [`Users::list_workspaces`]
+    /// (additive since wave 10, plan seq 95385); [`Users::list_organizations`]
+    /// ignores it, matching the Python SDK.
+    pub organization_id: Option<String>,
 }
 
 /// The workspace of a user identity (`UserIdentityWorkspace`).
@@ -314,6 +318,9 @@ impl Users<'_> {
         }
         if let Some(limit) = query.limit {
             request = request.query("limit", limit.to_string());
+        }
+        if let Some(organization_id) = &query.organization_id {
+            request = request.query("organization_id", organization_id);
         }
         let response = self.client.send(request, opts).await?;
         decode(&response.body)

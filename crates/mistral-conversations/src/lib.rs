@@ -69,8 +69,8 @@ pub mod run;
 mod stream;
 
 pub use agents_crud::{
-    Agent, AgentAliasResponse, AgentListFilter, AgentListPage, CreateAgentRequest, ListAgents,
-    ListAgentsPages, RequestSource, UpdateAgentRequest,
+    Agent, AgentAliasResponse, AgentListFilter, AgentListPage, CreateAgentRequest, GetAgentQuery,
+    ListAgentVersionsQuery, ListAgents, ListAgentsPages, RequestSource, UpdateAgentRequest,
 };
 pub use agents_v1::{AgentCompletionRequest, AgentsV1};
 pub use entries::{

@@ -96,6 +96,7 @@ async fn all_four_endpoints_send_the_right_wire() {
     let query = ListUsersQuery {
         offset: Some(10),
         limit: Some(50),
+        organization_id: Some("o1".to_owned()),
     };
     let orgs = users.list_organizations(&query, &opts).await.unwrap();
     assert_eq!(orgs.organizations.len(), 2);
@@ -113,7 +114,7 @@ async fn all_four_endpoints_send_the_right_wire() {
     );
     assert_eq!(
         stub.requests()[2].path,
-        "/v1/users/me/workspaces?offset=10&limit=50"
+        "/v1/users/me/workspaces?offset=10&limit=50&organization_id=o1"
     );
 
     let who = users.whoami(&opts).await.unwrap();

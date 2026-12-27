@@ -15,7 +15,7 @@ use mistral_api::{Error, Nullable, RawRequest, RequestOptions};
 
 use crate::agents_v1::AgentsV1;
 use crate::id_segment;
-use crate::request::{CompletionArgs, ConversationTool};
+use crate::request::{AgentVersion, CompletionArgs, ConversationTool};
 
 /// The agents path, joined onto the client's base URL.
 const PATH: &str = "/v1/agents";
@@ -411,6 +411,24 @@ fn list_query(mut request: RawRequest, filter: &AgentListFilter) -> Result<RawRe
     Ok(request)
 }
 
+/// The optional query of `GET /v1/agents/{agent_id}` (additive since
+/// wave 10, plan seq 95385).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GetAgentQuery {
+    /// The version selector (Python `agent_version`, `Union[int, str]`).
+    pub agent_version: Option<AgentVersion>,
+}
+
+/// The optional query of `GET /v1/agents/{agent_id}/versions` (additive
+/// since wave 10, plan seq 95385).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ListAgentVersionsQuery {
+    /// The page number (Python `page`).
+    pub page: Option<u32>,
+    /// The page size (Python `page_size`).
+    pub page_size: Option<u32>,
+}
+
 impl AgentsV1 {
     /// Creates an agent (`POST /v1/agents`).
     ///
@@ -486,13 +504,30 @@ impl AgentsV1 {
     /// [`Client::send`](mistral_api::Client::send), with a 2xx body that is
     /// not a JSON object of the agent shape mapped to [`Error::Decode`].
     pub async fn get(&self, agent_id: &str, opts: &RequestOptions) -> Result<Agent, Error> {
-        let response = self
-            .client
-            .send(
-                RawRequest::get(format!("{PATH}/{}", id_segment(agent_id)?)),
-                opts,
-            )
-            .await?;
+        self.get_with(agent_id, &GetAgentQuery::default(), opts).await
+    }
+
+    /// As in [`AgentsV1::get`], with the optional `agent_version` query
+    /// parameter (additive since wave 10, plan seq 95385).
+    ///
+    /// # Errors
+    ///
+    /// As in [`AgentsV1::get`].
+    pub async fn get_with(
+        &self,
+        agent_id: &str,
+        query: &GetAgentQuery,
+        opts: &RequestOptions,
+    ) -> Result<Agent, Error> {
+        let mut request = RawRequest::get(format!("{PATH}/{}", id_segment(agent_id)?));
+        if let Some(version) = &query.agent_version {
+            let rendered = match version {
+                AgentVersion::Number(n) => n.to_string(),
+                AgentVersion::Text(s) => s.clone(),
+            };
+            request = request.query("agent_version", rendered);
+        }
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
@@ -583,10 +618,31 @@ impl AgentsV1 {
         agent_id: &str,
         opts: &RequestOptions,
     ) -> Result<Vec<Agent>, Error> {
-        let response = self
-            .client
-            .send(RawRequest::get(agent_path(agent_id, "versions")?), opts)
-            .await?;
+        self.list_versions_with(agent_id, &ListAgentVersionsQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`AgentsV1::list_versions`], with the optional `page`/
+    /// `page_size` query parameters (additive since wave 10, plan seq
+    /// 95385).
+    ///
+    /// # Errors
+    ///
+    /// As in [`AgentsV1::list_versions`].
+    pub async fn list_versions_with(
+        &self,
+        agent_id: &str,
+        query: &ListAgentVersionsQuery,
+        opts: &RequestOptions,
+    ) -> Result<Vec<Agent>, Error> {
+        let mut request = RawRequest::get(agent_path(agent_id, "versions")?);
+        if let Some(page) = query.page {
+            request = request.query("page", page.to_string());
+        }
+        if let Some(page_size) = query.page_size {
+            request = request.query("page_size", page_size.to_string());
+        }
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 

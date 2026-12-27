@@ -18,8 +18,9 @@ use std::time::Duration;
 
 use mistral_api::{ApiKey, Client, Error, Nullable, RequestOptions, RetryPolicy};
 use mistral_conversations::{
-    Agent, AgentAliasResponse, AgentListFilter, AgentListPage, AgentsV1, CreateAgentRequest,
-    ListAgents, ListAgentsPages, RequestSource, UpdateAgentRequest,
+    Agent, AgentAliasResponse, AgentListFilter, AgentListPage, AgentVersion, AgentsV1,
+    CreateAgentRequest, GetAgentQuery, ListAgentVersionsQuery, ListAgents, ListAgentsPages,
+    RequestSource, UpdateAgentRequest,
 };
 use mistral_test_support::{Reply, StubServer};
 use serde_json::json;
@@ -384,4 +385,67 @@ async fn agent_response_round_trips_through_json() {
     assert_eq!(decoded.extra.get("custom_field"), Some(&json!(42)));
     assert_eq!(encoded["description"], serde_json::Value::Null);
     assert_eq!(encoded["tools"][0]["type"], json!("web_search"));
+}
+
+#[tokio::test]
+async fn get_with_and_list_versions_with_send_the_additive_query_params() {
+    let stub = StubServer::start(vec![
+        Reply::json(200, agent_json()),
+        Reply::json(200, agent_json()),
+        Reply::json(200, json!([agent_json()])),
+        Reply::json(200, agent_json()),
+    ])
+    .await;
+    let api = agents(&stub.base_url());
+    let opts = RequestOptions::default();
+
+    let agent = api
+        .get_with(
+            "ag-1",
+            &GetAgentQuery {
+                agent_version: Some(AgentVersion::Number(3)),
+            },
+            &opts,
+        )
+        .await
+        .unwrap();
+    assert_eq!(agent.id.as_deref(), Some("ag-1"));
+
+    let agent = api
+        .get_with(
+            "ag-1",
+            &GetAgentQuery {
+                agent_version: Some(AgentVersion::Text("prod".to_owned())),
+            },
+            &opts,
+        )
+        .await
+        .unwrap();
+    assert_eq!(agent.id.as_deref(), Some("ag-1"));
+
+    let versions = api
+        .list_versions_with(
+            "ag-1",
+            &ListAgentVersionsQuery {
+                page: Some(2),
+                page_size: Some(50),
+            },
+            &opts,
+        )
+        .await
+        .unwrap();
+    assert_eq!(versions.len(), 1);
+
+    // The plain methods still send no query string (backward compatible).
+    let agent = api.get("ag-1", &opts).await.unwrap();
+    assert_eq!(agent.id.as_deref(), Some("ag-1"));
+
+    let reqs = stub.requests();
+    assert_eq!(reqs[0].path, "/v1/agents/ag-1?agent_version=3");
+    assert_eq!(reqs[1].path, "/v1/agents/ag-1?agent_version=prod");
+    assert_eq!(
+        reqs[2].path,
+        "/v1/agents/ag-1/versions?page=2&page_size=50"
+    );
+    assert_eq!(reqs[3].path, "/v1/agents/ag-1");
 }
