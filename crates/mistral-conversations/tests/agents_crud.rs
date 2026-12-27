@@ -443,9 +443,6 @@ async fn get_with_and_list_versions_with_send_the_additive_query_params() {
     let reqs = stub.requests();
     assert_eq!(reqs[0].path, "/v1/agents/ag-1?agent_version=3");
     assert_eq!(reqs[1].path, "/v1/agents/ag-1?agent_version=prod");
-    assert_eq!(
-        reqs[2].path,
-        "/v1/agents/ag-1/versions?page=2&page_size=50"
-    );
+    assert_eq!(reqs[2].path, "/v1/agents/ag-1/versions?page=2&page_size=50");
     assert_eq!(reqs[3].path, "/v1/agents/ag-1");
 }

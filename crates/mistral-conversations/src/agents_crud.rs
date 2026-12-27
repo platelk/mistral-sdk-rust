@@ -504,7 +504,8 @@ impl AgentsV1 {
     /// [`Client::send`](mistral_api::Client::send), with a 2xx body that is
     /// not a JSON object of the agent shape mapped to [`Error::Decode`].
     pub async fn get(&self, agent_id: &str, opts: &RequestOptions) -> Result<Agent, Error> {
-        self.get_with(agent_id, &GetAgentQuery::default(), opts).await
+        self.get_with(agent_id, &GetAgentQuery::default(), opts)
+            .await
     }
 
     /// As in [`AgentsV1::get`], with the optional `agent_version` query
