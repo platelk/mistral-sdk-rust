@@ -19,8 +19,8 @@
 use std::time::Duration;
 
 use mistral_api::spans::{
-    PipelineResultsSearchRequest, Span, SpanAggregationRequest, SpanOptionsQuery, SpanSearchQuery,
-    SpanSearchRequest,
+    PipelineResultsSearchRequest, Span, SpanAggregateQuery, SpanAggregationRequest,
+    SpanOptionsQuery, SpanSearchQuery, SpanSearchRequest,
 };
 use mistral_api::{ApiKey, Client, Error, Nullable, RequestOptions, RetryPolicy};
 use mistral_test_support::{Reply, StubServer};
@@ -445,6 +445,61 @@ async fn search_with_variants_send_the_additive_query_params() {
         "/v1/observability/spans/evaluations/search",
         "/v1/observability/spans/evaluations/search/latest",
         "/v1/observability/pipeline-results/search",
+    ];
+    for (i, base) in bases.iter().enumerate() {
+        let prefix = format!("{base}?");
+        let with_path = &reqs[2 * i].path;
+        assert!(with_path.starts_with(prefix.as_str()), "{with_path}");
+        for pair in pairs {
+            assert!(with_path.contains(pair), "missing {pair} in {with_path}");
+        }
+        assert_eq!(reqs[2 * i + 1].path, *base);
+    }
+}
+
+#[tokio::test]
+async fn aggregate_with_variants_send_the_additive_query_params() {
+    let stub = StubServer::start(vec![
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+    ])
+    .await;
+    let client = client(&stub.base_url());
+    let spans = client.spans();
+    let opts = RequestOptions::default();
+
+    let query = SpanAggregateQuery {
+        from: Nullable::Value("2026-01-01T00:00:00Z".to_owned()),
+        to: Nullable::Value("2026-01-02T00:00:00Z".to_owned()),
+    };
+    spans
+        .aggregate_with(&SpanAggregationRequest::default(), &query, &opts)
+        .await
+        .unwrap();
+    // The plain methods still send no query string (backward compatible).
+    spans
+        .aggregate(&SpanAggregationRequest::default(), &opts)
+        .await
+        .unwrap();
+    spans
+        .aggregate_span_evaluations_with(&SpanAggregationRequest::default(), &query, &opts)
+        .await
+        .unwrap();
+    spans
+        .aggregate_span_evaluations(&SpanAggregationRequest::default(), &opts)
+        .await
+        .unwrap();
+
+    let reqs = stub.requests();
+    let pairs = [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+    ];
+    let bases = [
+        "/v1/observability/spans/aggregate",
+        "/v1/observability/spans/evaluations/aggregate",
     ];
     for (i, base) in bases.iter().enumerate() {
         let prefix = format!("{base}?");
