@@ -19,7 +19,8 @@
 use std::time::Duration;
 
 use mistral_api::spans::{
-    PipelineResultsSearchRequest, Span, SpanAggregationRequest, SpanOptionsQuery, SpanSearchRequest,
+    PipelineResultsSearchRequest, Span, SpanAggregationRequest, SpanOptionsQuery, SpanSearchQuery,
+    SpanSearchRequest,
 };
 use mistral_api::{ApiKey, Client, Error, Nullable, RequestOptions, RetryPolicy};
 use mistral_test_support::{Reply, StubServer};
@@ -373,4 +374,85 @@ async fn field_options_with_variants_send_the_additive_query_params() {
         reqs[3].path,
         "/v1/observability/spans/evaluations/fields/score/options"
     );
+}
+
+#[tokio::test]
+async fn search_with_variants_send_the_additive_query_params() {
+    let stub = StubServer::start(vec![
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+    ])
+    .await;
+    let client = client(&stub.base_url());
+    let spans = client.spans();
+    let opts = RequestOptions::default();
+
+    let query = SpanSearchQuery {
+        from: Nullable::Value("2026-01-01T00:00:00Z".to_owned()),
+        to: Nullable::Value("2026-01-02T00:00:00Z".to_owned()),
+        page_size: Some(25),
+        cursor: Nullable::Value("c1".to_owned()),
+    };
+    spans
+        .search_with(&SpanSearchRequest::default(), &query, &opts)
+        .await
+        .unwrap();
+    // The plain methods still send no query string (backward compatible).
+    spans
+        .search(&SpanSearchRequest::default(), &opts)
+        .await
+        .unwrap();
+    spans
+        .search_span_evaluations_with(&SpanSearchRequest::default(), &query, &opts)
+        .await
+        .unwrap();
+    spans
+        .search_span_evaluations(&SpanSearchRequest::default(), &opts)
+        .await
+        .unwrap();
+    spans
+        .search_latest_span_evaluations_with(&SpanSearchRequest::default(), &query, &opts)
+        .await
+        .unwrap();
+    spans
+        .search_latest_span_evaluations(&SpanSearchRequest::default(), &opts)
+        .await
+        .unwrap();
+    spans
+        .search_pipeline_results_with(&PipelineResultsSearchRequest::default(), &query, &opts)
+        .await
+        .unwrap();
+    spans
+        .search_pipeline_results(&PipelineResultsSearchRequest::default(), &opts)
+        .await
+        .unwrap();
+
+    let reqs = stub.requests();
+    let pairs = [
+        "from=2026-01-01T00%3A00%3A00Z",
+        "to=2026-01-02T00%3A00%3A00Z",
+        "page_size=25",
+        "cursor=c1",
+    ];
+    let bases = [
+        "/v1/observability/spans/search",
+        "/v1/observability/spans/evaluations/search",
+        "/v1/observability/spans/evaluations/search/latest",
+        "/v1/observability/pipeline-results/search",
+    ];
+    for (i, base) in bases.iter().enumerate() {
+        let prefix = format!("{base}?");
+        let with_path = &reqs[2 * i].path;
+        assert!(with_path.starts_with(prefix.as_str()), "{with_path}");
+        for pair in pairs {
+            assert!(with_path.contains(pair), "missing {pair} in {with_path}");
+        }
+        assert_eq!(reqs[2 * i + 1].path, *base);
+    }
 }

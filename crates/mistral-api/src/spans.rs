@@ -433,6 +433,25 @@ pub struct SpanOptionsQuery {
     pub to: Nullable<String>,
 }
 
+/// Optional query parameters for the span search `*_with` methods
+/// ([`Spans::search_with`], [`Spans::search_span_evaluations_with`],
+/// [`Spans::search_latest_span_evaluations_with`],
+/// [`Spans::search_pipeline_results_with`]) (additive; Owner T2 ruling
+/// Q1=A, plan seq 96162); client-python sends
+/// `from`/`to`/`page_size`/`cursor` as query parameters on those POST
+/// routes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpanSearchQuery {
+    /// Start of the time range, RFC 3339.
+    pub from: Nullable<String>,
+    /// End of the time range, RFC 3339.
+    pub to: Nullable<String>,
+    /// Maximum number of results to return.
+    pub page_size: Option<u32>,
+    /// The pagination cursor.
+    pub cursor: Nullable<String>,
+}
+
 impl Spans<'_> {
     /// Searches spans (`POST /v1/observability/spans/search`).
     ///
@@ -448,11 +467,34 @@ impl Spans<'_> {
         req: &SpanSearchRequest,
         opts: &RequestOptions,
     ) -> Result<GetSpans, Error> {
+        self.search_with(req, &SpanSearchQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Spans::search`], with the optional
+    /// `from`/`to`/`page_size`/`cursor` query parameters that
+    /// client-python sends on this route (additive; Owner T2 ruling
+    /// Q1=A, plan seq 96162). The request body is unchanged and the
+    /// plain method sends no query string.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Spans::search`].
+    pub async fn search_with(
+        &self,
+        req: &SpanSearchRequest,
+        query: &SpanSearchQuery,
+        opts: &RequestOptions,
+    ) -> Result<GetSpans, Error> {
         let body = build_body(req, &req.extra, &SEARCH_TYPED_KEYS)?;
-        let response = self
-            .client
-            .send(RawRequest::post_json(format!("{PATH}/search"), body), opts)
-            .await?;
+        let mut request = RawRequest::post_json(format!("{PATH}/search"), body);
+        request = nullable_query(request, "from", &query.from);
+        request = nullable_query(request, "to", &query.to);
+        if let Some(page_size) = query.page_size {
+            request = request.query("page_size", page_size.to_string());
+        }
+        request = nullable_query(request, "cursor", &query.cursor);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
@@ -510,14 +552,34 @@ impl Spans<'_> {
         req: &SpanSearchRequest,
         opts: &RequestOptions,
     ) -> Result<GetSpanEvaluations, Error> {
+        self.search_span_evaluations_with(req, &SpanSearchQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Spans::search_span_evaluations`], with the optional
+    /// `from`/`to`/`page_size`/`cursor` query parameters that
+    /// client-python sends on this route (additive; Owner T2 ruling
+    /// Q1=A, plan seq 96162). The request body is unchanged and the
+    /// plain method sends no query string.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Spans::search_span_evaluations`].
+    pub async fn search_span_evaluations_with(
+        &self,
+        req: &SpanSearchRequest,
+        query: &SpanSearchQuery,
+        opts: &RequestOptions,
+    ) -> Result<GetSpanEvaluations, Error> {
         let body = build_body(req, &req.extra, &SEARCH_TYPED_KEYS)?;
-        let response = self
-            .client
-            .send(
-                RawRequest::post_json(format!("{PATH}/evaluations/search"), body),
-                opts,
-            )
-            .await?;
+        let mut request = RawRequest::post_json(format!("{PATH}/evaluations/search"), body);
+        request = nullable_query(request, "from", &query.from);
+        request = nullable_query(request, "to", &query.to);
+        if let Some(page_size) = query.page_size {
+            request = request.query("page_size", page_size.to_string());
+        }
+        request = nullable_query(request, "cursor", &query.cursor);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
@@ -532,14 +594,34 @@ impl Spans<'_> {
         req: &SpanSearchRequest,
         opts: &RequestOptions,
     ) -> Result<GetSpanEvaluations, Error> {
+        self.search_latest_span_evaluations_with(req, &SpanSearchQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Spans::search_latest_span_evaluations`], with the
+    /// optional `from`/`to`/`page_size`/`cursor` query parameters that
+    /// client-python sends on this route (additive; Owner T2 ruling
+    /// Q1=A, plan seq 96162). The request body is unchanged and the
+    /// plain method sends no query string.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Spans::search_latest_span_evaluations`].
+    pub async fn search_latest_span_evaluations_with(
+        &self,
+        req: &SpanSearchRequest,
+        query: &SpanSearchQuery,
+        opts: &RequestOptions,
+    ) -> Result<GetSpanEvaluations, Error> {
         let body = build_body(req, &req.extra, &SEARCH_TYPED_KEYS)?;
-        let response = self
-            .client
-            .send(
-                RawRequest::post_json(format!("{PATH}/evaluations/search/latest"), body),
-                opts,
-            )
-            .await?;
+        let mut request = RawRequest::post_json(format!("{PATH}/evaluations/search/latest"), body);
+        request = nullable_query(request, "from", &query.from);
+        request = nullable_query(request, "to", &query.to);
+        if let Some(page_size) = query.page_size {
+            request = request.query("page_size", page_size.to_string());
+        }
+        request = nullable_query(request, "cursor", &query.cursor);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
@@ -555,14 +637,34 @@ impl Spans<'_> {
         req: &PipelineResultsSearchRequest,
         opts: &RequestOptions,
     ) -> Result<GetPipelineResults, Error> {
+        self.search_pipeline_results_with(req, &SpanSearchQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Spans::search_pipeline_results`], with the optional
+    /// `from`/`to`/`page_size`/`cursor` query parameters that
+    /// client-python sends on this route (additive; Owner T2 ruling
+    /// Q1=A, plan seq 96162). The request body is unchanged and the
+    /// plain method sends no query string.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Spans::search_pipeline_results`].
+    pub async fn search_pipeline_results_with(
+        &self,
+        req: &PipelineResultsSearchRequest,
+        query: &SpanSearchQuery,
+        opts: &RequestOptions,
+    ) -> Result<GetPipelineResults, Error> {
         let body = build_body(req, &req.extra, &PIPELINE_SEARCH_TYPED_KEYS)?;
-        let response = self
-            .client
-            .send(
-                RawRequest::post_json(format!("{PIPELINE_RESULTS_PATH}/search"), body),
-                opts,
-            )
-            .await?;
+        let mut request = RawRequest::post_json(format!("{PIPELINE_RESULTS_PATH}/search"), body);
+        request = nullable_query(request, "from", &query.from);
+        request = nullable_query(request, "to", &query.to);
+        if let Some(page_size) = query.page_size {
+            request = request.query("page_size", page_size.to_string());
+        }
+        request = nullable_query(request, "cursor", &query.cursor);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
