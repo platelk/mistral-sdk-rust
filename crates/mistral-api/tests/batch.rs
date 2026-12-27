@@ -167,7 +167,7 @@ async fn list_sends_the_filters_as_query_and_decodes_the_page() {
         "page_size=50",
         "model=mistral-large-latest",
         "agent_id=ag-1",
-        "metadata%5Bteam%5D=core",
+        "team=core",
         "created_after=2026-12-01T00%3A00%3A00Z",
         "created_by_me=true",
         "status=QUEUED",
@@ -176,6 +176,10 @@ async fn list_sends_the_filters_as_query_and_decodes_the_page() {
     ] {
         assert!(path.contains(pair), "{path} missing {pair}");
     }
+    assert!(
+        !path.contains("metadata%5B"),
+        "{path} keeps the bracket form"
+    );
 }
 
 #[tokio::test]

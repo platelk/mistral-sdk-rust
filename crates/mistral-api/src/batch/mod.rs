@@ -73,7 +73,8 @@ fn decode<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Error> {
 impl Batch<'_> {
     /// Lists batch jobs (`GET /v1/batch/jobs?page&page_size&...`); only the
     /// set query fields are sent, `status` as repeated params and `metadata`
-    /// as `metadata[key]=value` pairs.
+    /// in Python's top-level explode form (`?key=value` per entry, Owner T2
+    /// ruling Q2=A, plan seq 96162).
     ///
     /// # Errors
     ///
@@ -107,7 +108,7 @@ impl Batch<'_> {
                         serde_json::to_string(value).map_err(|source| Error::Decode { source })?
                     }
                 };
-                request = request.query(format!("metadata[{key}]"), rendered);
+                request = request.query(key, rendered);
             }
         }
         if let Some(created_after) = &query.created_after {
@@ -488,7 +489,8 @@ pub struct ListBatchJobs {
     pub model: Option<String>,
     /// Filter by agent id.
     pub agent_id: Option<String>,
-    /// A metadata filter, sent as `metadata[key]=value` pairs.
+    /// A metadata filter, sent in Python's top-level explode form (one
+    /// `?key=value` pair per entry; Owner T2 ruling Q2=A, plan seq 96162).
     pub metadata: Option<Map<String, Value>>,
     /// Only jobs created after this RFC 3339 time.
     pub created_after: Option<String>,

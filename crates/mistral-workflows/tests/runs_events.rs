@@ -290,12 +290,16 @@ async fn stream_events_decodes_sse_frames_until_done() {
         "parent_workflow_exec_id=parent",
         "stream=*",
         "start_seq=3",
-        "metadata_filters%5Benv%5D=prod",
+        "env=prod",
         "workflow_event_types=WORKFLOW_EXECUTION_STARTED",
         "last_event_id=ev0",
     ] {
         assert!(path.contains(pair), "missing {pair} in {path}");
     }
+    assert!(
+        !path.contains("metadata_filters%5B"),
+        "{path} keeps the bracket form"
+    );
 }
 
 #[tokio::test]

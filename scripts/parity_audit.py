@@ -366,16 +366,39 @@ def _scan_struct_block(text: str, open_pos: int) -> str:
     return text[open_pos:i]
 QUERY_RE = re.compile(r'\.query\(\s*"([^"]+)"')
 # w10-12 tooling precision (plan seq 95385, ruling answer:w10-12-query-param-
-# drift-residue): map-typed query params are sent as bracket pairs via
+# drift-residue): map-typed query params were sent as bracket pairs via
 # `request.query(format!("base[{key}]"), ..)` — the key is built with
 # `format!`, so QUERY_RE (string literal only) cannot see them and the route
 # looked like it sent no such param at all. Attribute the bracket family's
 # BASE name, which is the static wire family the Python side attributes for
-# the same dict-typed request-model field. Exactly two sites exist in the
-# tree (batch list `metadata[{key}]`, workflow event stream
-# `metadata_filters[{key}]`); no literal `.query("....[...]")` key exists, so
-# the base capture cannot misfire on a plain literal.
+# the same dict-typed request-model field. The two sites that used this form
+# (batch list `metadata[{key}]`, workflow event stream
+# `metadata_filters[{key}]`) moved to the explode form below in w10-12
+# (Owner T2 ruling Q2=A, plan seq 96162); the regex is kept so a reintroduced
+# bracket site still attributes its base name instead of vanishing.
 BRACKET_QUERY_RE = re.compile(r'\.query\(\s*format!\(\s*"([^"\[]+)\[')
+# w10-12 Owner T2 ruling Q2=A (plan seq 96162, answer:w10-12-owner-t2-wire-
+# batch): map-typed query params move to Python's top-level explode form
+# (style="form", explode=True on the request-model field) — one `?key=value`
+# pair per entry, the dict key becoming the param name. The key is a loop
+# variable, so neither QUERY_RE nor BRACKET_QUERY_RE can see it; attribute
+# the wire family from the loop head `for (key, value) in <family> {` when
+# the same fn window passes that key variable to `.query(key, ..)`. Explode
+# sites bind the map to a local named after the wire family (batch list
+# `metadata`, workflow event stream `metadata_filters`); single-binding
+# loops (`for tag in tags`) never match, so repeated-param loops cannot
+# misfire.
+EXPLODE_LOOP_RE = re.compile(r"for \(\s*(\w+)\s*,\s*\w+\s*\)\s*in\s+(\w+)\s*\{")
+
+
+def _explode_q(window: str) -> set[str]:
+    """Wire families of explode-form map params inside one fn window."""
+    out: set[str] = set()
+    for m in EXPLODE_LOOP_RE.finditer(window):
+        key_var, family = m.group(1), m.group(2)
+        if re.search(r"\.query\(\s*" + re.escape(key_var) + r"\s*,", window):
+            out.add(family)
+    return out
 # Capitalized type references inside a field's Annotated type expression
 # (w10-12 nested-query-model flattening, see _flatten_nested_query_models).
 MODEL_REF_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\b")
@@ -649,6 +672,7 @@ def extract_rust(rust_root: Path) -> tuple[dict, list[str]]:
             fn_spans.append((fm.group(1), fm.start(), fend))
         direct_q = [set(QUERY_RE.findall(text[fs:fe]))
                     | set(BRACKET_QUERY_RE.findall(text[fs:fe]))
+                    | _explode_q(text[fs:fe])
                     for _, fs, fe in fn_spans]
         query_helper_idx = {i for i, (_, fs, fe) in enumerate(fn_spans)
                             if ".query(" in text[fs:fe]}
@@ -753,7 +777,8 @@ def extract_rust(rust_root: Path) -> tuple[dict, list[str]]:
                     return sorted(names)
             start, end = fn_window(pos)
             return sorted(set(QUERY_RE.findall(text[start:end]))
-                          | set(BRACKET_QUERY_RE.findall(text[start:end])))
+                          | set(BRACKET_QUERY_RE.findall(text[start:end]))
+                          | _explode_q(text[start:end]))
 
         def locals_at(pos: int) -> dict[str, str]:
             out: dict[str, str] = {}

@@ -886,5 +886,71 @@ class RustBracketQueryTests(unittest.TestCase):
         self.assertEqual(info["query"], [])
 
 
+# Explode-family query param (Owner T2 ruling Q2=A, plan seq 96162): the dict
+# key becomes the top-level param name, so the key is a loop variable
+# invisible to QUERY_RE/BRACKET_QUERY_RE; the wire family is attributed from
+# the `for (key, value) in <family> {` loop head (the real batch `metadata`
+# / stream `metadata_filters` sites bind the map to a local named after the
+# family).
+RUST_EXPLODE_QUERY = '''\
+const PATH: &str = "/v1/widgets";
+
+pub async fn list(client: &Client, query: &ListQuery) {
+    let mut request = RawRequest::get(PATH);
+    if let Some(metadata) = &query.metadata {
+        for (key, value) in metadata {
+            request = request.query(key, value);
+        }
+    }
+    if let Some(tags) = &query.tags {
+        for tag in tags {
+            request = request.query("tags", tag);
+        }
+    }
+    request = request.query("page_size", "5".to_string());
+    let response = client.send(request, opts).await?;
+}
+
+pub async fn get_one(client: &Client, id: &str) {
+    let request = RawRequest::get(format!("{PATH}/{}", id));
+    let response = client.send(request, opts).await?;
+}
+'''
+
+
+class RustExplodeQueryTests(unittest.TestCase):
+    """R4: explode-form map keys attribute their wire family (w10-12 Q2=A)."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.rs_root = Path(self._tmp.name) / "rs"
+        _write_rust_root(self.rs_root, {"widgets.rs": RUST_EXPLODE_QUERY})
+
+    def test_loop_key_invisible_to_literal_regexes(self) -> None:
+        site = "for (key, value) in metadata { request = request.query(key, value); }"
+        self.assertEqual(pa.QUERY_RE.findall(site), [])
+        self.assertEqual(pa.BRACKET_QUERY_RE.findall(site), [])
+
+    def test_explode_family_attributed(self) -> None:
+        routes, _ = pa.extract_rust(self.rs_root)
+        info = routes[("GET", "/v1/widgets")]
+        self.assertEqual(info["query"], ["metadata", "page_size", "tags"])
+
+    def test_single_binding_loop_not_misread_as_explode(self) -> None:
+        # `for tag in tags` with a literal key is a repeated param attributed
+        # by QUERY_RE alone; the single-binding loop head must not add a
+        # phantom family and the loop variable name must not leak.
+        routes, _ = pa.extract_rust(self.rs_root)
+        info = routes[("GET", "/v1/widgets")]
+        self.assertIn("tags", info["query"])
+        self.assertNotIn("tag", info["query"])
+
+    def test_route_without_explode_sites_unaffected(self) -> None:
+        routes, _ = pa.extract_rust(self.rs_root)
+        info = routes[("GET", "/v1/widgets/{}")]
+        self.assertEqual(info["query"], [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
