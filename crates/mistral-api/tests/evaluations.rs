@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use mistral_api::evaluations::{
     CompareRunsRequest, ComputeStatisticsRequest, CreatePipelineRequest, ListEvaluationsQuery,
-    ListPipelinesQuery, ListProjectsQuery, RecordSearchRequest, RunSearchRequest,
+    ListPipelinesQuery, ListProjectsQuery, PageQuery, RecordSearchRequest, RunSearchRequest,
     UpdatePipelineRequest,
 };
 use mistral_api::{ApiKey, Client, Error, Nullable, RequestOptions, RetryPolicy};
@@ -556,4 +556,79 @@ async fn responses_round_trip_through_extra() {
     let wire = serde_json::to_value(&stats).unwrap();
     assert_eq!(wire["future"], json!("x"));
     assert_eq!(wire["statistics"]["j"]["mean"], json!(1.0));
+}
+
+#[tokio::test]
+async fn search_with_variants_send_the_additive_page_query_params() {
+    let stub = StubServer::start(vec![
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+        Reply::json(200, json!({})),
+    ])
+    .await;
+    let client = client(&stub.base_url());
+    let evals = client.evaluations();
+    let opts = RequestOptions::default();
+
+    let query = PageQuery {
+        page_size: Some(25),
+        page: Some(2),
+    };
+    evals
+        .search_runs_with("slug", &RunSearchRequest::default(), &query, &opts)
+        .await
+        .unwrap();
+    // The plain methods still send no query string (backward compatible).
+    evals
+        .search_runs("slug", &RunSearchRequest::default(), &opts)
+        .await
+        .unwrap();
+    evals
+        .search_all_runs_with(&RunSearchRequest::default(), &query, &opts)
+        .await
+        .unwrap();
+    evals
+        .search_all_runs(&RunSearchRequest::default(), &opts)
+        .await
+        .unwrap();
+    evals
+        .search_run_records_with("run1", &RecordSearchRequest::default(), &query, &opts)
+        .await
+        .unwrap();
+    evals
+        .search_run_records("run1", &RecordSearchRequest::default(), &opts)
+        .await
+        .unwrap();
+
+    let reqs = stub.requests();
+    let runs_path = &reqs[0].path;
+    assert!(runs_path.starts_with("/v1/observability/evaluations_v2/slug/runs/search?"));
+    for pair in ["page_size=25", "page=2"] {
+        assert!(runs_path.contains(pair), "missing {pair} in {runs_path}");
+    }
+    assert_eq!(
+        reqs[1].path,
+        "/v1/observability/evaluations_v2/slug/runs/search"
+    );
+    let all_path = &reqs[2].path;
+    assert!(all_path.starts_with("/v1/observability/evaluation-runs_v2/search?"));
+    for pair in ["page_size=25", "page=2"] {
+        assert!(all_path.contains(pair), "missing {pair} in {all_path}");
+    }
+    assert_eq!(reqs[3].path, "/v1/observability/evaluation-runs_v2/search");
+    let records_path = &reqs[4].path;
+    assert!(records_path.starts_with("/v1/observability/evaluation-runs_v2/run1/records/search?"));
+    for pair in ["page_size=25", "page=2"] {
+        assert!(
+            records_path.contains(pair),
+            "missing {pair} in {records_path}"
+        );
+    }
+    assert_eq!(
+        reqs[5].path,
+        "/v1/observability/evaluation-runs_v2/run1/records/search"
+    );
 }
