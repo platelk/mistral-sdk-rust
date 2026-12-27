@@ -473,7 +473,8 @@ pub struct StreamEvents {
     pub stream: Option<String>,
     /// The first sequence number to read.
     pub start_seq: Option<i64>,
-    /// Metadata filters, sent as `metadata_filters[key]=value` pairs.
+    /// Metadata filters, sent in Python's top-level explode form (one
+    /// `?key=value` pair per entry; Owner T2 ruling Q2=A, plan seq 96162).
     pub metadata_filters: Nullable<Map<String, Value>>,
     /// Filter by event types (repeated `workflow_event_types` params).
     pub workflow_event_types: Option<Vec<WorkflowEventType>>,

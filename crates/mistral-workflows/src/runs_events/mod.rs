@@ -170,13 +170,13 @@ fn stream_query(mut request: RawRequest, query: &StreamEvents) -> RawRequest {
     if let Some(start_seq) = query.start_seq {
         request = request.query("start_seq", start_seq.to_string());
     }
-    if let Nullable::Value(filters) = &query.metadata_filters {
-        for (key, value) in filters {
+    if let Nullable::Value(metadata_filters) = &query.metadata_filters {
+        for (key, value) in metadata_filters {
             let rendered = match value {
                 Value::String(text) => text.clone(),
                 other => serde_json::to_string(other).unwrap_or_default(),
             };
-            request = request.query(format!("metadata_filters[{key}]"), rendered);
+            request = request.query(key, rendered);
         }
     }
     if let Some(types) = &query.workflow_event_types {
