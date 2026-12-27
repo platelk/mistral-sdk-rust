@@ -43,6 +43,16 @@ fn decode<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Error> {
     serde_json::from_slice(body).map_err(|source| Error::Decode { source })
 }
 
+/// Appends one optional query parameter; `Nullable::Null` is sent as an
+/// empty value, `Nullable::Absent` sends nothing.
+fn nullable_query<T: ToString>(request: RawRequest, key: &str, value: &Nullable<T>) -> RawRequest {
+    match value {
+        Nullable::Value(v) => request.query(key, v.to_string()),
+        Nullable::Null => request.query(key, String::new()),
+        Nullable::Absent => request,
+    }
+}
+
 /// Percent-encodes one path segment; empty, `.` and `..` are rejected.
 fn encode_segment(segment: &str, field: &'static str) -> Result<String, Error> {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
@@ -233,6 +243,17 @@ pub struct GetLogFieldOptions {
     pub extra: Map<String, Value>,
 }
 
+/// Optional query parameters for [`Logs::fetch_options_with`] (additive
+/// since wave 10, plan seq 95385); `from`/`to` bound the time range of
+/// the distinct values.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LogOptionsQuery {
+    /// Start of the time range, RFC 3339.
+    pub from: Nullable<String>,
+    /// End of the time range, RFC 3339.
+    pub to: Nullable<String>,
+}
+
 impl Logs<'_> {
     /// Searches logs (`POST /v1/observability/logs/search`).
     ///
@@ -284,14 +305,27 @@ impl Logs<'_> {
         field_name: &str,
         opts: &RequestOptions,
     ) -> Result<GetLogFieldOptions, Error> {
+        self.fetch_options_with(field_name, &LogOptionsQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Logs::fetch_options`], with optional `from`/`to` query
+    /// parameters (additive since wave 10, plan seq 95385).
+    ///
+    /// # Errors
+    ///
+    /// As in [`Logs::fetch_options`].
+    pub async fn fetch_options_with(
+        &self,
+        field_name: &str,
+        query: &LogOptionsQuery,
+        opts: &RequestOptions,
+    ) -> Result<GetLogFieldOptions, Error> {
         let field = encode_segment(field_name, "field_name")?;
-        let response = self
-            .client
-            .send(
-                RawRequest::get(format!("{PATH}/fields/{field}/options")),
-                opts,
-            )
-            .await?;
+        let mut request = RawRequest::get(format!("{PATH}/fields/{field}/options"));
+        request = nullable_query(request, "from", &query.from);
+        request = nullable_query(request, "to", &query.to);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 }

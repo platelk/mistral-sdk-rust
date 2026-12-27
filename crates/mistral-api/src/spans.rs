@@ -74,6 +74,16 @@ fn decode<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Error> {
     serde_json::from_slice(body).map_err(|source| Error::Decode { source })
 }
 
+/// Appends one optional query parameter; `Nullable::Null` is sent as an
+/// empty value, `Nullable::Absent` sends nothing.
+fn nullable_query<T: ToString>(request: RawRequest, key: &str, value: &Nullable<T>) -> RawRequest {
+    match value {
+        Nullable::Value(v) => request.query(key, v.to_string()),
+        Nullable::Null => request.query(key, String::new()),
+        Nullable::Absent => request,
+    }
+}
+
 /// Percent-encodes one path segment; empty, `.` and `..` are rejected.
 fn encode_segment(segment: &str, field: &'static str) -> Result<String, Error> {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
@@ -411,6 +421,18 @@ pub struct GetSpanEvaluationFieldOptions {
     pub extra: Map<String, Value>,
 }
 
+/// Optional query parameters for [`Spans::fetch_span_field_options_with`]
+/// and [`Spans::fetch_span_eval_field_options_with`] (additive since wave
+/// 10, plan seq 95385); `from`/`to` bound the time range of the distinct
+/// values.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpanOptionsQuery {
+    /// Start of the time range, RFC 3339.
+    pub from: Nullable<String>,
+    /// End of the time range, RFC 3339.
+    pub to: Nullable<String>,
+}
+
 impl Spans<'_> {
     /// Searches spans (`POST /v1/observability/spans/search`).
     ///
@@ -614,14 +636,27 @@ impl Spans<'_> {
         field_name: &str,
         opts: &RequestOptions,
     ) -> Result<GetSpanFieldOptions, Error> {
+        self.fetch_span_field_options_with(field_name, &SpanOptionsQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Spans::fetch_span_field_options`], with optional `from`/`to`
+    /// query parameters (additive since wave 10, plan seq 95385).
+    ///
+    /// # Errors
+    ///
+    /// As in [`Spans::fetch_span_field_options`].
+    pub async fn fetch_span_field_options_with(
+        &self,
+        field_name: &str,
+        query: &SpanOptionsQuery,
+        opts: &RequestOptions,
+    ) -> Result<GetSpanFieldOptions, Error> {
         let field = encode_segment(field_name, "field_name")?;
-        let response = self
-            .client
-            .send(
-                RawRequest::get(format!("{PATH}/fields/{field}/options")),
-                opts,
-            )
-            .await?;
+        let mut request = RawRequest::get(format!("{PATH}/fields/{field}/options"));
+        request = nullable_query(request, "from", &query.from);
+        request = nullable_query(request, "to", &query.to);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
@@ -636,14 +671,29 @@ impl Spans<'_> {
         field_name: &str,
         opts: &RequestOptions,
     ) -> Result<GetSpanEvaluationFieldOptions, Error> {
+        self.fetch_span_eval_field_options_with(field_name, &SpanOptionsQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Spans::fetch_span_eval_field_options`], with optional
+    /// `from`/`to` query parameters (additive since wave 10, plan seq
+    /// 95385).
+    ///
+    /// # Errors
+    ///
+    /// As in [`Spans::fetch_span_eval_field_options`].
+    pub async fn fetch_span_eval_field_options_with(
+        &self,
+        field_name: &str,
+        query: &SpanOptionsQuery,
+        opts: &RequestOptions,
+    ) -> Result<GetSpanEvaluationFieldOptions, Error> {
         let field = encode_segment(field_name, "field_name")?;
-        let response = self
-            .client
-            .send(
-                RawRequest::get(format!("{PATH}/evaluations/fields/{field}/options")),
-                opts,
-            )
-            .await?;
+        let mut request =
+            RawRequest::get(format!("{PATH}/evaluations/fields/{field}/options"));
+        request = nullable_query(request, "from", &query.from);
+        request = nullable_query(request, "to", &query.to);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 }
