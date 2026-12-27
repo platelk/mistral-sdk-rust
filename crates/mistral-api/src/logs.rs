@@ -254,6 +254,22 @@ pub struct LogOptionsQuery {
     pub to: Nullable<String>,
 }
 
+/// Optional query parameters for [`Logs::search_with`] (additive; Owner
+/// T2 ruling Q1=A, plan seq 96162); client-python sends
+/// `from`/`to`/`page_size`/`cursor` as query parameters on
+/// `POST /v1/observability/logs/search`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LogSearchQuery {
+    /// Start of the time range, RFC 3339.
+    pub from: Nullable<String>,
+    /// End of the time range, RFC 3339.
+    pub to: Nullable<String>,
+    /// Maximum number of logs to return.
+    pub page_size: Option<u32>,
+    /// The pagination cursor.
+    pub cursor: Nullable<String>,
+}
+
 impl Logs<'_> {
     /// Searches logs (`POST /v1/observability/logs/search`).
     ///
@@ -269,11 +285,33 @@ impl Logs<'_> {
         req: &LogSearchRequest,
         opts: &RequestOptions,
     ) -> Result<GetLogs, Error> {
+        self.search_with(req, &LogSearchQuery::default(), opts)
+            .await
+    }
+
+    /// As in [`Logs::search`], with the optional `from`/`to`/`page_size`/
+    /// `cursor` query parameters that client-python sends on this route
+    /// (additive; Owner T2 ruling Q1=A, plan seq 96162). The request body
+    /// is unchanged and the plain method sends no query string.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Logs::search`].
+    pub async fn search_with(
+        &self,
+        req: &LogSearchRequest,
+        query: &LogSearchQuery,
+        opts: &RequestOptions,
+    ) -> Result<GetLogs, Error> {
         let body = build_body(req, &req.extra, &SEARCH_TYPED_KEYS)?;
-        let response = self
-            .client
-            .send(RawRequest::post_json(format!("{PATH}/search"), body), opts)
-            .await?;
+        let mut request = RawRequest::post_json(format!("{PATH}/search"), body);
+        request = nullable_query(request, "from", &query.from);
+        request = nullable_query(request, "to", &query.to);
+        if let Some(page_size) = query.page_size {
+            request = request.query("page_size", page_size.to_string());
+        }
+        request = nullable_query(request, "cursor", &query.cursor);
+        let response = self.client.send(request, opts).await?;
         decode(&response.body)
     }
 
